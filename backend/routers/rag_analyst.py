@@ -41,9 +41,10 @@ PostgreSQL Tables (ALWAYS filter every table by user_id = :uid):
 
 Strict PostgreSQL Syntax Rules:
 - NEVER use SQLite DATE('now', ...). Always cast floating point expressions to numeric before ROUND: ROUND((expr)::numeric, 2).
+- ALWAYS select explicit human-readable date range strings (e.g., TO_CHAR(start_dt, 'Mon DD, YYYY') || ' – ' || TO_CHAR(end_dt, 'Mon DD, YYYY') AS period_range) alongside aggregated metrics so the final response shows exact From – To dates.
 - For "last N months" (e.g., last 3 months) comparisons, anchor to COMPLETED calendar months using DATE_TRUNC('month', CURRENT_DATE) so an incomplete current month never dilutes the average:
   * Recent 3 full months window: date >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months' AND date < DATE_TRUNC('month', CURRENT_DATE)
-  * Compute the recent 3-month average by dividing total category spend in that window by 3.0 (not AVG() over sparse rows, which ignores zero-spend months).
+  * Compute the recent 3-month monthly average by dividing total category spend in that window by 3.0 (not AVG() over sparse rows, which ignores zero-spend months).
   * Compare against prior completed months in the same year (date >= DATE_TRUNC('year', CURRENT_DATE) AND date < DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months') divided by GREATEST(1, EXTRACT(MONTH FROM (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months'))::int - 1), or if in Jan-Apr, compare against the preceding 9 full months divided by 9.0.
 """
 
@@ -507,19 +508,39 @@ def run_hybrid_rag_query(
         retrieved_docs.sort(key=lambda d: d["similarity"], reverse=True)
         retrieved_docs = retrieved_docs[:4]
 
-    # 3. Grounded Answer Synthesis with User's Active Currency
+    # 3. Grounded User-Friendly Answer Synthesis
+    today_human = datetime.utcnow().strftime("%b %d, %Y")
     synth_sys = (
-        "You are FinSight 2.0, a precise personal wealth and financial document analyst. "
-        f"The user's active currency is {user_currency}. ALWAYS format monetary figures from SQL results in {user_currency} (for example, '{user_currency} 720,000.00'), NEVER '$' unless the currency is USD. "
-        "Answer using ONLY the SQL query results and Document excerpts provided. "
-        "Cite exact figures from SQL rows and cite document filenames when referencing policy, warranty, or uploaded document rules. "
-        "If data is missing, state that clearly without guessing."
+        "You are FinSight 2.0, a clear, helpful personal finance analyst. "
+        f"Today's date is {today_human}. The user's active currency is {user_currency}. "
+        f"ALWAYS format all monetary figures in {user_currency} (e.g., '{user_currency} 5,525.44'), NEVER '$' unless the currency is USD.
+
+"
+        "Response Style & Formatting Rules:
+"
+        "1. Start immediately with a direct, plain-English 1–2 sentence takeaway answering the user's question. NEVER start with 'Based on the SQL query results...' or mention 'SQL', 'rows', 'database', or 'retrieved documents' as jargon.
+"
+        "2. ALWAYS state the exact From – To date ranges covered (for example: **Sep 1, 2026 – Nov 30, 2026** vs. **Jan 1, 2026 – Aug 31, 2026**) either right below the opening takeaway or directly inside the table column headers.
+"
+        "3. Present multi-row comparisons in a clean Markdown table with plain, intuitive headers (e.g., `Category`, `Last 3 Mos Avg (Sep 1 – Nov 30, 2026)`, `Earlier Avg (Jan 1 – Aug 31, 2026)`, `Monthly Change`) and show both the exact currency difference and percentage change (e.g., `+BDT 1,593.19 (+40.5%)`) when comparing two periods.
+"
+        "4. End with one short, practical observation highlighting the biggest driver (never a generic disclaimer like 'These figures are taken from the query results').
+"
+        "5. Use ONLY facts present in the provided data. If data is missing, say so plainly in one sentence."
     )
     synth_user = (
-        f"User Question: {question}\n"
-        f"Active Currency: {user_currency}\n\n"
-        f"SQL Query Executed: {sql_query_used or 'None'}\n"
-        f"SQL Results: {json.dumps(sql_rows, default=str)}\n\n"
+        f"User Question: {question}
+"
+        f"Current Date: {today_human}
+"
+        f"Active Currency: {user_currency}
+
+"
+        f"SQL Query Executed: {sql_query_used or 'None'}
+"
+        f"SQL Results: {json.dumps(sql_rows, default=str)}
+
+"
         f"Retrieved Document Excerpts: {json.dumps(retrieved_docs, default=str)}"
     )
     final_answer = _call_llm(synth_sys, synth_user, payload.provider, payload.api_key, json_mode=False)

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { api } from '../api';
 import { FileText, Upload, Sparkles, Send, Database, Trash2, ArrowDown } from 'lucide-react';
 import { SNAPPY_EASE, FeedbackBanner } from './MotionPrimitives';
@@ -272,7 +274,7 @@ export const HybridRagChat: React.FC = () => {
           <div className="relative">
             <div
               ref={chatScrollRef}
-              className="space-y-3 max-h-[400px] overflow-y-auto pr-1 custom-scrollbar scroll-smooth"
+              className="space-y-3 max-h-[430px] overflow-y-auto pr-1 custom-scrollbar scroll-smooth"
             >
               {messages.length === 0 && (
                 <div className="text-sm text-slate-400 py-14 text-center">
@@ -286,13 +288,62 @@ export const HybridRagChat: React.FC = () => {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.16, ease: SNAPPY_EASE }}
-                    className={`p-3.5 rounded-2xl text-sm ${
+                    className={`p-4 rounded-2xl text-sm ${
                       m.role === 'user'
                         ? 'bg-blue-600 text-white ml-10 shadow-lg shadow-blue-600/20'
                         : 'bg-white/[0.04] border border-white/10 text-slate-100 mr-4'
                     }`}
                   >
-                    <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
+                    {m.role === 'user' ? (
+                      <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
+                    ) : (
+                      <div className="space-y-2.5 leading-relaxed text-slate-100">
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                          components={{
+                            p: ({ children }) => <p className="leading-relaxed text-slate-100">{children}</p>,
+                            strong: ({ children }) => (
+                              <strong className="font-semibold text-white">{children}</strong>
+                            ),
+                            ul: ({ children }) => (
+                              <ul className="list-disc pl-5 space-y-1 text-slate-200">{children}</ul>
+                            ),
+                            ol: ({ children }) => (
+                              <ol className="list-decimal pl-5 space-y-1 text-slate-200">{children}</ol>
+                            ),
+                            table: ({ children }) => (
+                              <div className="overflow-x-auto my-2 rounded-xl border border-white/10 bg-slate-950/50">
+                                <table className="w-full text-left border-collapse text-xs">
+                                  {children}
+                                </table>
+                              </div>
+                            ),
+                            thead: ({ children }) => (
+                              <thead className="bg-white/[0.06] text-sky-200 font-semibold">
+                                {children}
+                              </thead>
+                            ),
+                            th: ({ children }) => (
+                              <th className="px-3 py-2 border-b border-white/10 whitespace-nowrap">
+                                {children}
+                              </th>
+                            ),
+                            td: ({ children }) => (
+                              <td className="px-3 py-2 border-b border-white/[0.06] tabular-nums text-slate-200">
+                                {children}
+                              </td>
+                            ),
+                            code: ({ children }) => (
+                              <code className="px-1.5 py-0.5 rounded bg-white/10 text-sky-300 text-xs">
+                                {children}
+                              </code>
+                            ),
+                          }}
+                        >
+                          {m.content}
+                        </ReactMarkdown>
+                      </div>
+                    )}
 
                     {m.trace && (
                       <details
