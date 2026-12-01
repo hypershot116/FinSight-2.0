@@ -1,11 +1,14 @@
+import calendar
 import hashlib
+import inspect
+import json
 import os
 import re
 from datetime import datetime, timedelta
 from typing import List, Optional
 
 import requests
-from fastapi import Request, Depends, FastAPI, Header, HTTPException, status
+from fastapi import Request, Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from jose import jwt
@@ -15,6 +18,7 @@ from slowapi.errors import RateLimitExceeded
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+import ai_engine
 import auth
 import demo_service
 import email_service
@@ -22,6 +26,7 @@ import finance_routes
 import models
 import schemas
 from database import engine, get_db
+from routers import wealth, profile_tax, rag_analyst
 
 models.Base.metadata.create_all(bind=engine)
 finance_routes.ensure_finance_schema(engine)
@@ -30,21 +35,33 @@ app = FastAPI(title="FinSight API")
 limiter = Limiter(key_func=get_remote_address)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
 app.include_router(finance_routes.router)
-
-from routers import wealth, profile_tax, rag_analyst
-
 app.include_router(wealth.router)
 app.include_router(profile_tax.router)
 app.include_router(rag_analyst.router)
 
+raw_frontend_urls = [
+    u.strip().rstrip("/")
+    for u in os.getenv("FRONTEND_URL", "").split(",")
+    if u.strip()
+]
+
+allow_origins = sorted(
+    set(
+        [
+            "https://fin-sight-2-0-two.vercel.app",
+            "https://finsight-pink-zeta.vercel.app",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+            *raw_frontend_urls,
+        ]
+    )
+)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "https://finsight-pink-zeta.vercel.app",
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=allow_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -82,6 +99,10 @@ class VerifyResetTokenRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
+
+
+class AIParseRequest(BaseModel):
+    text: str
 
 
 def _validate_password_strength(password: str):
@@ -256,7 +277,10 @@ def create_transaction(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(auth.get_current_user),
 ):
-    db_transaction = models.Transaction(**{k: v for k, v in transaction.model_dump().items() if v is not None}, user_id=current_user.id)
+    db_transaction = models.Transaction(
+        **{k: v for k, v in transaction.model_dump().items() if v is not None},
+        user_id=current_user.id,
+    )
     db.add(db_transaction)
     db.commit()
     db.refresh(db_transaction)
@@ -295,7 +319,8 @@ def update_transaction(
         raise HTTPException(status_code=404, detail="Transaction not found")
 
     for key, value in transaction.model_dump().items():
-        setattr(db_tx, key, value) if not (key == 'date' and value is None) else None
+        if not (key == "date" and value is None):
+            setattr(db_tx, key, value)
 
     db.commit()
     db.refresh(db_tx)
@@ -396,7 +421,7 @@ def update_user_role(
     return {"message": f"{user.email} has been {action}.", "is_admin": user.is_admin}
 
 
-# --- AI INSIGHTS (GROQ PRIMARY + OPTIONAL BYOK) ---
+# --- AI INSIGHTS (GROQ PRIMARY + GEMINI + BYOK) ---
 def _call_groq(api_key: str, prompt: str) -> str:
     resp = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
@@ -457,35 +482,76 @@ def _call_gemini(api_key: str, prompt: str) -> str:
     return data["candidates"][0]["content"]["parts"][0]["text"].strip()
 
 
+@app.post("/insights/parse")
+def parse_natural_language_tx(
+    payload: AIParseRequest,
+    x_ai_key: Optional[str] = Header(default=None, alias="X-AI-Key"),
+    x_ai_provider: Optional[str] = Header(default="groq", alias="X-AI-Provider"),
+    current_user: models.User = Depends(auth.get_current_user),
+):
+    key = (x_ai_key or "").strip()
+    if not key:
+        raise HTTPException(status_code=400, detail="API Key required.")
+    prompt = (
+        f"Extract transaction from: '{payload.text}'. Today is {datetime.utcnow().strftime('%Y-%m-%d')}. "
+        "Respond ONLY with a JSON object containing keys: title (string), amount (number), "
+        "category (Food, Transport, Housing, General, Salary, Investment, Other), type (INCOME or EXPENSE), date (YYYY-MM-DD)."
+    )
+    try:
+        res = ai_engine.call_llm(x_ai_provider, key, prompt, json_mode=True)
+        res = res.replace("```json", "").replace("```", "").strip()
+        return schemas.TransactionCreate(**json.loads(res))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
 @app.get("/insights")
 def get_financial_insights(
+    month: Optional[str] = Query(default=None, description="YYYY-MM"),
     x_ai_key: Optional[str] = Header(default=None, alias="X-AI-Key"),
     x_ai_provider: Optional[str] = Header(default=None, alias="X-AI-Provider"),
     current_user: models.User = Depends(auth.get_current_user),
     db: Session = Depends(get_db),
 ):
-    transactions = (
-        db.query(models.Transaction)
-        .filter(models.Transaction.user_id == current_user.id)
-        .order_by(models.Transaction.date.desc())
-        .limit(50)
-        .all()
-    )
+    query = db.query(models.Transaction).filter(models.Transaction.user_id == current_user.id)
+
+    if month:
+        try:
+            year_str, month_str = month.split("-")
+            year_num, month_num = int(year_str), int(month_str)
+            last_day = calendar.monthrange(year_num, month_num)[1]
+            start_dt = datetime(year_num, month_num, 1, 0, 0, 0)
+            end_dt = datetime(year_num, month_num, last_day, 23, 59, 59)
+            query = query.filter(
+                models.Transaction.date >= start_dt,
+                models.Transaction.date <= end_dt,
+            )
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid month format. Expected YYYY-MM.")
+
+    transactions = query.order_by(models.Transaction.date.desc()).limit(100).all()
+
     if len(transactions) < 3:
+        scope_label = f"in {month}" if month else ""
         raise HTTPException(
             status_code=400,
-            detail="Add at least 3 transactions to unlock AI insights.",
+            detail=f"Add at least 3 transactions {scope_label} to unlock AI insights.".strip(),
         )
 
     data_str = "\n".join(
         [
-            f"{t.date.strftime('%Y-%m-%d')}: {t.type} - {t.title} - ${t.amount} ({t.category})"
+            f"{t.date.strftime('%Y-%m-%d')}: {t.type} - {t.title} - {t.amount} ({t.category})"
             for t in transactions
         ]
     )
 
+    scope_instruction = (
+        f"Analyze ONLY {month} based on this transaction history."
+        if month
+        else "Analyze this transaction history."
+    )
     prompt = f"""
-You are a blunt, expert financial analyst. Analyze this transaction history.
+You are a blunt, expert financial analyst. {scope_instruction}
 Provide a short, punchy 3-sentence financial insight.
 Identify their biggest spending drain and suggest one specific, actionable improvement.
 Do not use any markdown formatting or bullet points. Just standard text.
@@ -518,8 +584,14 @@ Transaction History:
         insight = _call_gemini(server_gemini_key, prompt)
         return {"insight": insight, "provider": "Gemini"}
 
+    sig_params = inspect.signature(demo_service.generate_rule_based_insight).parameters
+    fallback_text = (
+        demo_service.generate_rule_based_insight(transactions, month)
+        if len(sig_params) >= 2 and month
+        else demo_service.generate_rule_based_insight(transactions)
+    )
     return {
-        "insight": demo_service.generate_rule_based_insight(transactions),
+        "insight": fallback_text,
         "provider": "Smart Engine (Add Groq Key for LLM)",
     }
 
@@ -576,59 +648,3 @@ def demo_login(request: Request, db: Session = Depends(get_db)):
     except Exception as exc:
         db.rollback()
         raise HTTPException(status_code=500, detail=f"Demo setup failed: {exc}")
-class AIParseRequest(BaseModel):
-    text: str
-
-import ai_engine
-from fastapi import Query
-
-@app.post("/insights/parse")
-def parse_natural_language_tx(
-    payload: AIParseRequest,
-    x_ai_key: Optional[str] = Header(default=None, alias="X-AI-Key"),
-    x_ai_provider: Optional[str] = Header(default="groq", alias="X-AI-Provider"),
-    current_user: models.User = Depends(auth.get_current_user)
-):
-    key = (x_ai_key or "").strip()
-    if not key: raise HTTPException(status_code=400, detail="API Key required.")
-    prompt = f"Extract transaction from: '{payload.text}'. Today is {datetime.utcnow().strftime('%Y-%m-%d')}. Respond ONLY with a JSON object containing keys: title (string), amount (number), category (Food, Transport, Housing, General, Salary, Investment, Other), type (INCOME or EXPENSE), date (YYYY-MM-DD)."
-    try:
-        res = ai_engine.call_llm(x_ai_provider, key, prompt, json_mode=True)
-        res = res.replace("```json", "").replace("```", "").strip()
-        import json
-        return schemas.TransactionCreate(**json.loads(res))
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
-
-@app.get("/insights")
-def get_ai_insights(
-    month: str = Query(..., description="YYYY-MM"),
-    x_ai_key: Optional[str] = Header(default=None, alias="X-AI-Key"),
-    x_ai_provider: Optional[str] = Header(default="groq", alias="X-AI-Provider"),
-    db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth.get_current_user)
-):
-    key = (x_ai_key or "").strip()
-    # Filter only for the selected month
-    start_date = f"{month}-01 00:00:00"
-    end_date = f"{month}-31 23:59:59"
-    txs = db.query(models.Transaction).filter(
-        models.Transaction.user_id == current_user.id,
-        models.Transaction.date >= start_date,
-        models.Transaction.date <= end_date
-    ).all()
-    
-    if not key:
-        return {"insight": demo_service.generate_rule_based_insight(txs, month), "provider": "Rule-Based"}
-        
-    if len(txs) < 3:
-        return {"insight": f"Not enough transactions in {month} to generate a meaningful analysis.", "provider": x_ai_provider.capitalize()}
-        
-    tx_data = [{"amount": t.amount, "category": t.category, "type": t.type, "title": t.title} for t in txs]
-    prompt = f"You are a fast, precise financial advisor. Analyze ONLY this specific month ({month}) based on this data: {tx_data}. Give exactly 3 short sentences of specific, actionable advice about this month's spending and income flow. Be direct."
-    
-    try:
-        res = ai_engine.call_llm(x_ai_provider, key, prompt, json_mode=False)
-        return {"insight": res.strip(), "provider": x_ai_provider.capitalize()}
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=str(e))
