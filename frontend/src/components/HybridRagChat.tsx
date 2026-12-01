@@ -37,7 +37,39 @@ const SAMPLE_PROMPTS = [
   'What is my City Bank Amex utilization and what late fee applies if I miss a due date?',
 ];
 
+const getRagStorageKey = (): string => {
+  try {
+    const token = localStorage.getItem('token') || sessionStorage.getItem('token') || '';
+    const payloadPart = token.split('.')[1];
+    if (payloadPart) {
+      const decoded = JSON.parse(atob(payloadPart.replace(/-/g, '+').replace(/_/g, '/')));
+      if (decoded?.sub) return `finsight_rag_chat_${decoded.sub}`;
+    }
+  } catch {
+    // Fallback to session-scoped key
+  }
+  return 'finsight_rag_chat_active';
+};
+
+const readStoredMessages = (key: string): ChatMessage[] => {
+  try {
+    const raw = sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as ChatMessage[]) : [];
+  } catch {
+    return [];
+  }
+};
+
+const writeStoredMessages = (key: string, items: ChatMessage[]) => {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(items));
+  } catch {
+    // Ignore storage quota errors
+  }
+};
+
 export const HybridRagChat: React.FC = () => {
+  const storageKey = getRagStorageKey();
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [provider, setProvider] = useState<string>(
     () => localStorage.getItem('finsight_ai_provider') || 'groq'
@@ -46,7 +78,7 @@ export const HybridRagChat: React.FC = () => {
     () => localStorage.getItem('finsight_ai_key') || ''
   );
   const [question, setQuestion] = useState('');
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>(() => readStoredMessages(getRagStorageKey()));
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [docCategory, setDocCategory] = useState('RECEIPT');
@@ -121,10 +153,20 @@ export const HybridRagChat: React.FC = () => {
     }
   };
 
+  const clearChatHistory = () => {
+    sessionStorage.removeItem(storageKey);
+    setMessages([]);
+  };
+
   const askQuestion = async (promptText: string) => {
     const trimmed = promptText.trim();
     if (!trimmed || busy) return;
-    setMessages((prev) => [...prev, { role: 'user', content: trimmed }]);
+    const withUser: ChatMessage[] = [
+      ...readStoredMessages(storageKey),
+      { role: 'user', content: trimmed },
+    ];
+    writeStoredMessages(storageKey, withUser);
+    setMessages(withUser);
     setQuestion('');
     setBusy(true);
 
@@ -134,18 +176,22 @@ export const HybridRagChat: React.FC = () => {
         provider,
         api_key: customApiKey.trim() || null,
       });
-      setMessages((prev) => [
-        ...prev,
+      const withReply: ChatMessage[] = [
+        ...readStoredMessages(storageKey),
         { role: 'assistant', content: res.data.answer, trace: res.data.trace },
-      ]);
+      ];
+      writeStoredMessages(storageKey, withReply);
+      setMessages(withReply);
     } catch (err: any) {
-      setMessages((prev) => [
-        ...prev,
+      const withError: ChatMessage[] = [
+        ...readStoredMessages(storageKey),
         {
           role: 'assistant',
           content: `Error: ${err.response?.data?.detail || err.message || 'Query failed'}`,
         },
-      ]);
+      ];
+      writeStoredMessages(storageKey, withError);
+      setMessages(withError);
     } finally {
       setBusy(false);
     }
@@ -231,6 +277,15 @@ export const HybridRagChat: React.FC = () => {
               </p>
             </div>
             <div className="flex items-center gap-2">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearChatHistory}
+                  className="px-2.5 py-1.5 rounded-xl text-xs bg-white/[0.06] hover:bg-rose-500/20 border border-white/10 text-slate-300 hover:text-rose-200 transition-colors cursor-pointer"
+                >
+                  Clear
+                </button>
+              )}
               <select
                 value={provider}
                 onChange={(e) => {

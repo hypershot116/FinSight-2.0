@@ -34,7 +34,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     saveToken(res.data.access_token);
   };
 
-  const logout = () => { localStorage.removeItem('token'); setToken(null); window.location.href = '/login'; };
+  const logout = () => { localStorage.removeItem('token');
+    Object.keys(sessionStorage).filter((k) => k.startsWith('finsight_')).forEach((k) => sessionStorage.removeItem(k)); setToken(null); window.location.href = '/login'; };
 
   return (
     <AuthContext.Provider value={{ token, login, loginDemo, logout, isAuthenticated: !!token }}>
