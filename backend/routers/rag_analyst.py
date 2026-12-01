@@ -40,9 +40,11 @@ PostgreSQL Tables (ALWAYS filter every table by user_id = :uid):
 4. tax_profiles (id, user_id, tax_year, estimated_annual_gross, total_tax_withheld)
 
 Strict PostgreSQL Syntax Rules:
-- Use PostgreSQL interval syntax for dates: CURRENT_DATE - INTERVAL '3 months' or DATE_TRUNC('month', date). NEVER use SQLite DATE('now', ...).
-- ALWAYS cast floating point expressions to numeric before ROUND: ROUND((expr)::numeric, 2).
-- When comparing recent spending vs. usual/historical spending per category, use a CTE grouping by category and DATE_TRUNC('month', date) to compare the last 3 months' monthly average against prior months' monthly average.
+- NEVER use SQLite DATE('now', ...). Always cast floating point expressions to numeric before ROUND: ROUND((expr)::numeric, 2).
+- For "last N months" (e.g., last 3 months) comparisons, anchor to COMPLETED calendar months using DATE_TRUNC('month', CURRENT_DATE) so an incomplete current month never dilutes the average:
+  * Recent 3 full months window: date >= DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months' AND date < DATE_TRUNC('month', CURRENT_DATE)
+  * Compute the recent 3-month average by dividing total category spend in that window by 3.0 (not AVG() over sparse rows, which ignores zero-spend months).
+  * Compare against prior completed months in the same year (date >= DATE_TRUNC('year', CURRENT_DATE) AND date < DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months') divided by GREATEST(1, EXTRACT(MONTH FROM (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '3 months'))::int - 1), or if in Jan-Apr, compare against the preceding 9 full months divided by 9.0.
 """
 
 
@@ -483,6 +485,24 @@ def run_hybrid_rag_query(
             if key not in seen_keys:
                 seen_keys.add(key)
                 retrieved_docs.append(item)
+
+        if not retrieved_docs:
+            recent_chunks = (
+                db.query(models.DocumentChunk)
+                .filter(models.DocumentChunk.user_id == current_user.id)
+                .order_by(models.DocumentChunk.created_at.desc())
+                .limit(3)
+                .all()
+            )
+            retrieved_docs = [
+                {
+                    "filename": ch.source_filename,
+                    "category": ch.doc_category,
+                    "similarity": 0.35,
+                    "excerpt": ch.chunk_text,
+                }
+                for ch in recent_chunks
+            ]
 
         retrieved_docs.sort(key=lambda d: d["similarity"], reverse=True)
         retrieved_docs = retrieved_docs[:4]
