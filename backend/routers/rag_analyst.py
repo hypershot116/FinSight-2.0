@@ -2,6 +2,7 @@ import os
 import re
 import json
 import io
+from datetime import datetime
 import httpx
 from typing import Optional, List, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form
@@ -16,28 +17,38 @@ import models
 
 router = APIRouter(prefix="/api", tags=["Hybrid RAG Analyst"])
 
-SCHEMA_CONTEXT = """
-PostgreSQL Tables (ALWAYS filter every table by user_id = :uid):
-1. transactions (id, user_id, amount, title, category, type, date)
-   - type is PostgreSQL enum transactiontype ('INCOME' or 'EXPENSE'). Use type::text = 'EXPENSE' or type::text = 'INCOME'.
-   - Categories include: 'Salary', 'Tax', 'Debt', 'Housing', 'Subscriptions', 'Food', 'Transport', 'General'.
-2. accounts (id, user_id, institution, account_type, balance, credit_limit, interest_rate, maturity_date)
-   - account_type values: 'SAVINGS', 'CHECKING', 'CREDIT', 'FDR'.
-   - For 'CREDIT', balance is statement debt owed and credit_limit is max limit.
-3. loans (id, user_id, loan_type, name, principal, remaining_balance, apr, term_months, monthly_emi)
-   - loan_type values: 'AUTO', 'MORTGAGE', 'PERSONAL'.
-4. tax_profiles (id, user_id, tax_year, estimated_annual_gross, total_tax_withheld)
-"""
-
 FORBIDDEN_SQL_KEYWORDS = re.compile(
     r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|GRANT|REVOKE|CREATE|REPLACE|EXECUTE|COPY|VACUUM)\b",
     re.IGNORECASE,
 )
 
 
+def _build_schema_context() -> str:
+    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    return f"""
+Current UTC Date: {today_str}
+
+PostgreSQL Tables (ALWAYS filter every table by user_id = :uid):
+1. transactions (id, user_id, amount, title, category, type, date)
+  - type is PostgreSQL enum transactiontype ('INCOME' or 'EXPENSE'). ALWAYS cast as type::text = 'EXPENSE' or type::text = 'INCOME'.
+  - Categories include: 'Salary', 'Tax', 'Debt', 'Housing', 'Subscriptions', 'Food', 'Transport', 'General'.
+2. accounts (id, user_id, institution, account_type, balance, credit_limit, interest_rate, maturity_date)
+  - account_type values: 'SAVINGS', 'CHECKING', 'CREDIT', 'FDR'.
+  - For 'CREDIT', balance is statement debt owed and credit_limit is max limit.
+3. loans (id, user_id, loan_type, name, principal, remaining_balance, apr, term_months, monthly_emi)
+  - loan_type values: 'AUTO', 'MORTGAGE', 'PERSONAL'.
+4. tax_profiles (id, user_id, tax_year, estimated_annual_gross, total_tax_withheld)
+
+Strict PostgreSQL Syntax Rules:
+- Use PostgreSQL interval syntax for dates: CURRENT_DATE - INTERVAL '3 months' or DATE_TRUNC('month', date). NEVER use SQLite DATE('now', ...).
+- ALWAYS cast floating point expressions to numeric before ROUND: ROUND((expr)::numeric, 2).
+- When comparing recent spending vs. usual/historical spending per category, use a CTE grouping by category and DATE_TRUNC('month', date) to compare the last 3 months' monthly average against prior months' monthly average.
+"""
+
+
 class HybridQueryRequest(BaseModel):
     question: str
-    provider: str = "gemini"  # gemini | groq | openai | anthropic
+    provider: str = "groq"  # groq | gemini | openai | anthropic
     api_key: Optional[str] = None
 
 
@@ -101,17 +112,17 @@ def _get_embedding(text_input: str, override_gemini_key: Optional[str] = None) -
 def _call_llm(
     system_prompt: str,
     user_prompt: str,
-    provider: str = "gemini",
+    provider: str = "groq",
     api_key: Optional[str] = None,
     json_mode: bool = False,
 ) -> str:
-    prov = (provider or "gemini").lower().strip()
+    prov = (provider or "groq").lower().strip()
 
     if prov == "gemini":
         key = api_key or os.getenv("GEMINI_API_KEY")
         if not key:
             raise HTTPException(status_code=400, detail="Missing GEMINI_API_KEY")
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}"
         gen_cfg: Dict[str, Any] = {"temperature": 0.1}
         if json_mode:
             gen_cfg["responseMimeType"] = "application/json"
@@ -215,6 +226,30 @@ def _backfill_missing_embeddings(db: Session, user_id: int, gemini_key: Optional
         db.commit()
 
 
+def _keyword_search_chunks(db: Session, user_id: int, question: str, limit: int = 4) -> List[Dict[str, Any]]:
+    stop_words = {"what", "how", "the", "for", "and", "with", "does", "are", "from", "that", "this", "have"}
+    keywords = [
+        w for w in re.findall(r"[a-zA-Z0-9-]{3,}", question.lower()) if w not in stop_words
+    ]
+    all_chunks = db.query(models.DocumentChunk).filter(models.DocumentChunk.user_id == user_id).all()
+    scored = []
+    for ch in all_chunks:
+        hay = f"{ch.source_filename} {ch.chunk_text}".lower()
+        hits = sum(1 for kw in keywords if kw in hay)
+        if hits > 0:
+            scored.append((hits, ch))
+    scored.sort(key=lambda x: x[0], reverse=True)
+    return [
+        {
+            "filename": ch.source_filename,
+            "category": ch.doc_category,
+            "similarity": round(min(0.99, 0.55 + 0.1 * hits), 2),
+            "excerpt": ch.chunk_text,
+        }
+        for hits, ch in scored[:limit]
+    ]
+
+
 @router.get("/documents")
 def list_user_documents(
     db: Session = Depends(get_db),
@@ -252,6 +287,8 @@ def list_user_documents(
 async def upload_document(
     file: UploadFile = File(...),
     doc_category: str = Form("RECEIPT"),
+    provider: Optional[str] = Form(None),
+    api_key: Optional[str] = Form(None),
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
@@ -268,7 +305,8 @@ async def upload_document(
     if not chunks:
         raise HTTPException(status_code=400, detail="Could not extract readable text from file.")
 
-    # Remove older chunks with the same filename for clean re-uploads
+    gemini_override = api_key.strip() if api_key and (provider or "").lower() == "gemini" else None
+
     db.query(models.DocumentChunk).filter(
         models.DocumentChunk.user_id == current_user.id,
         models.DocumentChunk.source_filename == filename,
@@ -276,7 +314,7 @@ async def upload_document(
 
     embedded_count = 0
     for ch in chunks:
-        vec = _get_embedding(ch)
+        vec = _get_embedding(ch, override_gemini_key=gemini_override)
         if vec:
             embedded_count += 1
         db.add(
@@ -327,15 +365,21 @@ def run_hybrid_rag_query(
     if not question:
         raise HTTPException(status_code=400, detail="Question cannot be empty.")
 
+    user_currency = (
+        getattr(current_user, "currency", None)
+        or getattr(current_user, "base_currency", None)
+        or "BDT"
+    )
+
     gemini_override = payload.api_key if payload.provider.lower() == "gemini" else None
     _backfill_missing_embeddings(db, current_user.id, gemini_key=gemini_override)
 
     # 1. Intent Classification
     router_sys = (
         "Classify the user's personal finance question into one of three routes:\n"
-        "- SQL_ONLY: Totals, sums, counts, averages, monthly comparisons, account balances, credit utilization, loans, tax numbers.\n"
-        "- VECTOR_ONLY: Questions about warranties, return policies, receipts, bank rules, penalties, maturity conditions.\n"
-        "- HYBRID: Requires BOTH ledger/account numbers AND policy/receipt document text.\n"
+        "- SQL_ONLY: Pure ledger aggregations (totals, sums, counts, monthly spending trends, account balances, loans, tax numbers).\n"
+        "- VECTOR_ONLY: Questions about warranties, return policies, receipts, bank rules, vault codes, penalties, maturity conditions.\n"
+        "- HYBRID: Any question mentioning limits, rules, policies, documents, or combining ledger numbers with document terms.\n"
         'Return strict JSON: {"route": "SQL_ONLY" | "VECTOR_ONLY" | "HYBRID", "reason": "short reason"}'
     )
     route = "HYBRID"
@@ -354,13 +398,14 @@ def run_hybrid_rag_query(
     sql_rows: List[Dict[str, Any]] = []
     retrieved_docs: List[Dict[str, Any]] = []
 
-    # 2A. Guarded Text-to-SQL Path
+    # 2A. Guarded Text-to-SQL Path (with db.rollback() between retry attempts)
     if route in ("SQL_ONLY", "HYBRID"):
+        schema_ctx = _build_schema_context()
         sql_sys = (
             "You are a PostgreSQL expert. Write a single read-only SELECT query answering the user's question.\n"
-            f"{SCHEMA_CONTEXT}\n"
+            f"{schema_ctx}\n"
             "Rules:\n"
-            "1. Output ONLY raw SQL (no markdown, no explanation).\n"
+            "1. Output ONLY raw SQL (no markdown fences, no explanation).\n"
             "2. EVERY table referenced MUST filter by user_id = :uid.\n"
             "3. Limit rows to at most 25.\n"
             "4. Never use INSERT, UPDATE, DELETE, DROP, or ALTER."
@@ -372,20 +417,36 @@ def run_hybrid_rag_query(
                 res = db.execute(text(clean_sql), {"uid": current_user.id})
                 cols = list(res.keys())
                 sql_rows = [
-                    {col: (float(val) if hasattr(val, "quantize") else str(val) if not isinstance(val, (int, float, bool, type(None))) else val) for col, val in zip(cols, r)}
+                    {
+                        col: (
+                            float(val)
+                            if hasattr(val, "quantize")
+                            else str(val)
+                            if not isinstance(val, (int, float, bool, type(None)))
+                            else val
+                        )
+                        for col, val in zip(cols, r)
+                    }
                     for r in res.fetchall()
                 ]
                 sql_query_used = clean_sql
                 break
             except Exception as err:
+                db.rollback()
                 if attempt == 0:
-                    repair_prompt = f"Question: {question}\nBroken SQL: {raw_sql}\nPostgreSQL Error: {err}\nFix the SQL query:"
+                    repair_prompt = (
+                        f"Question: {question}\n"
+                        f"Broken SQL:\n{raw_sql}\n"
+                        f"PostgreSQL Error: {err}\n"
+                        "Return ONLY valid fixed PostgreSQL SQL:"
+                    )
                     raw_sql = _call_llm(sql_sys, repair_prompt, payload.provider, payload.api_key, json_mode=False)
                 else:
-                    sql_query_used = f"-- SQL execution skipped after retry: {err}"
+                    sql_query_used = f"-- SQL execution failed after retry: {err}"
 
-    # 2B. Semantic Vector Retrieval Path (with keyword fallback if no embedding API key is active)
+    # 2B. Semantic Vector Retrieval + Lexical Fallback (covers unembedded chunks too)
     if route in ("VECTOR_ONLY", "HYBRID"):
+        seen_keys = set()
         q_vec = _get_embedding(question, override_gemini_key=gemini_override)
         if q_vec:
             vec_literal = "[" + ",".join(f"{x:.6f}" for x in q_vec) + "]"
@@ -403,43 +464,40 @@ def run_hybrid_rag_query(
                 """),
                 {"uid": current_user.id, "vec": vec_literal},
             ).fetchall()
-            retrieved_docs = [
-                {
-                    "filename": r.source_filename,
-                    "category": r.doc_category,
-                    "similarity": float(r.similarity),
-                    "excerpt": r.chunk_text,
-                }
-                for r in doc_rows
-            ]
-        else:
-            keywords = [w for w in re.findall(r"[a-zA-Z0-9]{3,}", question.lower()) if w not in ("what", "how", "the", "for", "and", "with", "does")]
-            all_chunks = db.query(models.DocumentChunk).filter(models.DocumentChunk.user_id == current_user.id).all()
-            scored = []
-            for ch in all_chunks:
-                hay = (ch.source_filename + " " + ch.chunk_text).lower()
-                hits = sum(1 for kw in keywords if kw in hay)
-                scored.append((hits, ch))
-            scored.sort(key=lambda x: x[0], reverse=True)
-            retrieved_docs = [
-                {
-                    "filename": ch.source_filename,
-                    "category": ch.doc_category,
-                    "similarity": round(min(0.99, 0.50 + 0.1 * hits), 2),
-                    "excerpt": ch.chunk_text,
-                }
-                for hits, ch in scored[:3]
-            ]
+            for r in doc_rows:
+                key = (r.source_filename, r.chunk_text[:80])
+                seen_keys.add(key)
+                retrieved_docs.append(
+                    {
+                        "filename": r.source_filename,
+                        "category": r.doc_category,
+                        "similarity": float(r.similarity),
+                        "excerpt": r.chunk_text,
+                    }
+                )
 
-    # 3. Grounded Answer Synthesis
+        # Merge keyword hits so newly uploaded unembedded docs or exact codes are never missed
+        kw_hits = _keyword_search_chunks(db, current_user.id, question, limit=4)
+        for item in kw_hits:
+            key = (item["filename"], item["excerpt"][:80])
+            if key not in seen_keys:
+                seen_keys.add(key)
+                retrieved_docs.append(item)
+
+        retrieved_docs.sort(key=lambda d: d["similarity"], reverse=True)
+        retrieved_docs = retrieved_docs[:4]
+
+    # 3. Grounded Answer Synthesis with User's Active Currency
     synth_sys = (
         "You are FinSight 2.0, a precise personal wealth and financial document analyst. "
+        f"The user's active currency is {user_currency}. ALWAYS format monetary figures from SQL results in {user_currency} (for example, '{user_currency} 720,000.00'), NEVER '$' unless the currency is USD. "
         "Answer using ONLY the SQL query results and Document excerpts provided. "
-        "Cite exact figures from SQL rows and cite document filenames when referencing policy or warranty rules. "
+        "Cite exact figures from SQL rows and cite document filenames when referencing policy, warranty, or uploaded document rules. "
         "If data is missing, state that clearly without guessing."
     )
     synth_user = (
-        f"User Question: {question}\n\n"
+        f"User Question: {question}\n"
+        f"Active Currency: {user_currency}\n\n"
         f"SQL Query Executed: {sql_query_used or 'None'}\n"
         f"SQL Results: {json.dumps(sql_rows, default=str)}\n\n"
         f"Retrieved Document Excerpts: {json.dumps(retrieved_docs, default=str)}"

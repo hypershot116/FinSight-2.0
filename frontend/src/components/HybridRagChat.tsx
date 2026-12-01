@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { api } from '../api';
-import { FileText, Upload, Sparkles, Send, Database, Trash2 } from 'lucide-react';
+import { FileText, Upload, Sparkles, Send, Database, Trash2, ArrowDown } from 'lucide-react';
+import { SNAPPY_EASE, FeedbackBanner } from './MotionPrimitives';
 
 interface DocMeta {
   filename: string;
@@ -36,7 +38,7 @@ const SAMPLE_PROMPTS = [
 export const HybridRagChat: React.FC = () => {
   const [docs, setDocs] = useState<DocMeta[]>([]);
   const [provider, setProvider] = useState<string>(
-    () => localStorage.getItem('finsight_ai_provider') || 'gemini'
+    () => localStorage.getItem('finsight_ai_provider') || 'groq'
   );
   const [customApiKey, setCustomApiKey] = useState<string>(
     () => localStorage.getItem('finsight_ai_key') || ''
@@ -46,10 +48,36 @@ export const HybridRagChat: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [docCategory, setDocCategory] = useState('RECEIPT');
+  const [statusNotice, setStatusNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+
+  const chatScrollRef = useRef<HTMLDivElement>(null);
+
+  const notify = (type: 'error' | 'success', text: string) => {
+    setStatusNotice({ type, text });
+    window.setTimeout(() => {
+      setStatusNotice((prev) => (prev?.text === text ? null : prev));
+    }, 4000);
+  };
+
+  const scrollChatToBottom = () => {
+    const el = chatScrollRef.current;
+    if (!el) return;
+    requestAnimationFrame(() => {
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    });
+  };
+
+  useEffect(() => {
+    scrollChatToBottom();
+  }, [messages, busy]);
 
   const loadDocs = async () => {
-    const res = await api.get('/api/documents');
-    setDocs(res.data.documents || []);
+    try {
+      const res = await api.get('/api/documents');
+      setDocs(res.data.documents || []);
+    } catch {
+      // Ignore initial load error
+    }
   };
 
   useEffect(() => {
@@ -64,10 +92,17 @@ export const HybridRagChat: React.FC = () => {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('doc_category', docCategory);
-      await api.post('/api/documents/upload', formData, {
+      formData.append('provider', provider);
+      if (customApiKey.trim()) {
+        formData.append('api_key', customApiKey.trim());
+      }
+      const res = await api.post('/api/documents/upload', formData, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       await loadDocs();
+      notify('success', `Indexed "${res.data.filename}" (${res.data.chunks_stored} chunk(s)).`);
+    } catch (err: any) {
+      notify('error', err.response?.data?.detail || 'Document upload failed.');
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -75,8 +110,13 @@ export const HybridRagChat: React.FC = () => {
   };
 
   const handleDeleteDoc = async (filename: string) => {
-    await api.delete(`/api/documents/${encodeURIComponent(filename)}`);
-    loadDocs();
+    try {
+      await api.delete(`/api/documents/${encodeURIComponent(filename)}`);
+      await loadDocs();
+      notify('success', `Removed "${filename}".`);
+    } catch (err: any) {
+      notify('error', err.response?.data?.detail || 'Could not delete document.');
+    }
   };
 
   const askQuestion = async (promptText: string) => {
@@ -112,21 +152,31 @@ export const HybridRagChat: React.FC = () => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Document Knowledge Vault */}
-      <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4 min-w-0">
+      <div className="obsidian-bento-card p-6 rounded-3xl space-y-4 min-w-0">
         <div>
-          <h3 className="text-lg font-bold text-textMain flex items-center">
-            <FileText className="w-5 h-5 mr-2 text-primary" /> Document Vault (pgvector)
+          <h3 className="text-lg font-bold text-white flex items-center">
+            <FileText className="w-5 h-5 mr-2 text-sky-400" /> Document Vault (pgvector)
           </h3>
-          <p className="text-xs text-textMuted mt-1">
+          <p className="text-xs text-slate-400 mt-1">
             Upload PDF or TXT receipts, warranties, or bank terms for semantic RAG retrieval.
           </p>
         </div>
+
+        <FeedbackBanner
+          message={statusNotice?.text}
+          type={statusNotice?.type || 'info'}
+          className={`px-3 py-2 rounded-xl text-xs font-semibold border ${
+            statusNotice?.type === 'error'
+              ? 'bg-rose-950/70 border-rose-500/40 text-rose-200'
+              : 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
+          }`}
+        />
 
         <div className="space-y-2.5">
           <select
             value={docCategory}
             onChange={(e) => setDocCategory(e.target.value)}
-            className="w-full px-3 py-2 border rounded-lg text-xs bg-white outline-none"
+            className="w-full px-3 py-2 rounded-xl text-xs outline-none"
           >
             <option value="RECEIPT">Receipt / Invoice</option>
             <option value="WARRANTY">Warranty Certificate</option>
@@ -134,26 +184,29 @@ export const HybridRagChat: React.FC = () => {
             <option value="STATEMENT">FDR / Loan Statement</option>
           </select>
 
-          <label className="flex items-center justify-center w-full py-2.5 px-3 rounded-lg bg-primary text-white text-xs font-medium cursor-pointer hover:opacity-95">
+          <label className="flex items-center justify-center w-full py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold cursor-pointer shadow-lg shadow-blue-600/20 transition-colors">
             <Upload className="w-4 h-4 mr-1.5" />
-            {uploading ? 'Embedding Chunks...' : 'Upload PDF or TXT'}
+            {uploading ? 'Indexing Chunks...' : 'Upload PDF or TXT'}
             <input type="file" accept=".pdf,.txt" className="hidden" onChange={handleUpload} disabled={uploading} />
           </label>
         </div>
 
-        <div className="space-y-2 pt-3 border-t border-gray-100">
-          <div className="text-xs font-semibold text-textMuted">Indexed Documents ({docs.length})</div>
+        <div className="space-y-2 pt-3 border-t border-white/10">
+          <div className="text-xs font-semibold text-slate-400">Indexed Documents ({docs.length})</div>
           {docs.map((d) => (
-            <div key={d.filename} className="p-3 rounded-xl border border-gray-100 bg-white flex justify-between items-center gap-2">
+            <div
+              key={d.filename}
+              className="p-3 rounded-2xl border border-white/[0.08] bg-white/[0.03] flex justify-between items-center gap-2"
+            >
               <div className="min-w-0">
-                <div className="text-xs font-semibold text-textMain truncate">{d.filename}</div>
-                <div className="text-[11px] text-textMuted">
+                <div className="text-xs font-semibold text-slate-100 truncate">{d.filename}</div>
+                <div className="text-[11px] text-slate-400">
                   {d.category} • {d.chunks} chunk(s)
                 </div>
               </div>
               <button
                 onClick={() => handleDeleteDoc(d.filename)}
-                className="text-gray-400 hover:text-red-500 shrink-0"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-white/10 shrink-0 cursor-pointer"
                 title="Delete document"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -164,25 +217,28 @@ export const HybridRagChat: React.FC = () => {
       </div>
 
       {/* Agentic Hybrid RAG Chat */}
-      <div className="lg:col-span-2 bg-surface p-6 rounded-2xl shadow-card flex flex-col justify-between min-h-[540px] min-w-0">
+      <div className="lg:col-span-2 obsidian-bento-card p-6 rounded-3xl flex flex-col justify-between min-h-[560px] min-w-0">
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/10">
             <div>
-              <h3 className="text-lg font-bold text-textMain flex items-center">
-                <Sparkles className="w-5 h-5 mr-2 text-primary" /> Agentic Text-to-SQL + Vector RAG
+              <h3 className="text-lg font-bold text-white flex items-center">
+                <Sparkles className="w-5 h-5 mr-2 text-sky-400" /> Agentic Text-to-SQL + Vector RAG
               </h3>
-              <p className="text-xs text-textMuted">
+              <p className="text-xs text-slate-400">
                 Routes math queries to PostgreSQL and document clauses to pgvector
               </p>
             </div>
             <div className="flex items-center gap-2">
               <select
                 value={provider}
-                onChange={(e) => setProvider(e.target.value)}
-                className="px-2.5 py-1.5 border rounded-lg text-xs bg-white outline-none"
+                onChange={(e) => {
+                  setProvider(e.target.value);
+                  localStorage.setItem('finsight_ai_provider', e.target.value);
+                }}
+                className="px-2.5 py-1.5 rounded-xl text-xs outline-none"
               >
-                <option value="gemini">Gemini 3.5 Flash-Lite (Free)</option>
                 <option value="groq">Groq GPT-OSS-120B (Free)</option>
+                <option value="gemini">Gemini 2.5 Flash (Free)</option>
                 <option value="openai">OpenAI GPT-4o-mini (BYOK)</option>
                 <option value="anthropic">Claude 3.5 Haiku (BYOK)</option>
               </select>
@@ -190,8 +246,11 @@ export const HybridRagChat: React.FC = () => {
                 type="password"
                 placeholder="Optional API Key"
                 value={customApiKey}
-                onChange={(e) => setCustomApiKey(e.target.value)}
-                className="w-36 px-2.5 py-1.5 border rounded-lg text-xs bg-white outline-none"
+                onChange={(e) => {
+                  setCustomApiKey(e.target.value);
+                  localStorage.setItem('finsight_ai_key', e.target.value);
+                }}
+                className="w-36 px-2.5 py-1.5 rounded-xl text-xs outline-none"
               />
             </div>
           </div>
@@ -201,58 +260,98 @@ export const HybridRagChat: React.FC = () => {
               <button
                 key={sp}
                 onClick={() => askQuestion(sp)}
-                className="text-left text-xs px-3 py-1.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors"
+                disabled={busy}
+                className="text-left text-xs px-3 py-1.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-slate-200 transition-colors cursor-pointer disabled:opacity-50"
               >
                 {sp}
               </button>
             ))}
           </div>
 
-          <div className="space-y-3 max-h-80 overflow-y-auto pr-1 custom-scrollbar">
-            {messages.length === 0 && (
-              <div className="text-sm text-textMuted py-12 text-center">
-                Ask any question across your 2026 ledger, loans, FDRs, or uploaded receipts.
-              </div>
-            )}
-            {messages.map((m, idx) => (
-              <div
-                key={idx}
-                className={`p-3.5 rounded-xl text-sm ${
-                  m.role === 'user'
-                    ? 'bg-primary text-white ml-10'
-                    : 'bg-white border border-gray-100 text-textMain mr-4'
-                }`}
-              >
-                <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
+          {/* Auto-Scrolling Messages Viewport */}
+          <div className="relative">
+            <div
+              ref={chatScrollRef}
+              className="space-y-3 max-h-[400px] overflow-y-auto pr-1 custom-scrollbar scroll-smooth"
+            >
+              {messages.length === 0 && (
+                <div className="text-sm text-slate-400 py-14 text-center">
+                  Ask any question across your 2026 ledger, loans, FDRs, or uploaded receipts.
+                </div>
+              )}
+              <AnimatePresence initial={false}>
+                {messages.map((m, idx) => (
+                  <motion.div
+                    key={idx}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.16, ease: SNAPPY_EASE }}
+                    className={`p-3.5 rounded-2xl text-sm ${
+                      m.role === 'user'
+                        ? 'bg-blue-600 text-white ml-10 shadow-lg shadow-blue-600/20'
+                        : 'bg-white/[0.04] border border-white/10 text-slate-100 mr-4'
+                    }`}
+                  >
+                    <div className="whitespace-pre-wrap leading-relaxed">{m.content}</div>
 
-                {m.trace && (
-                  <details className="mt-3 pt-2.5 border-t border-gray-100 text-xs text-textMuted">
-                    <summary className="cursor-pointer font-semibold text-primary flex items-center gap-1">
-                      <Database className="w-3.5 h-3.5 inline" /> Execution Trace • Route: {m.trace.route} (
-                      {m.trace.sql_row_count} SQL rows, {m.trace.retrieved_docs.length} doc chunks)
-                    </summary>
-                    <div className="mt-2 space-y-2">
-                      <div>
-                        <span className="font-medium text-textMain">Router Reason:</span> {m.trace.reason}
-                      </div>
-                      {m.trace.sql_query && (
-                        <pre className="p-2.5 rounded-lg bg-gray-900 text-emerald-300 text-[11px] overflow-x-auto">
-                          {m.trace.sql_query}
-                        </pre>
-                      )}
-                      {m.trace.retrieved_docs.map((doc, dIdx) => (
-                        <div key={dIdx} className="p-2.5 rounded-lg bg-gray-50 border border-gray-200">
-                          <div className="font-semibold text-primary">
-                            {doc.filename} (similarity: {doc.similarity})
+                    {m.trace && (
+                      <details
+                        onToggle={scrollChatToBottom}
+                        className="mt-3 pt-2.5 border-t border-white/10 text-xs text-slate-400"
+                      >
+                        <summary className="cursor-pointer font-semibold text-sky-400 flex items-center gap-1">
+                          <Database className="w-3.5 h-3.5 inline" /> Execution Trace • Route: {m.trace.route} (
+                          {m.trace.sql_row_count} SQL rows, {m.trace.retrieved_docs.length} doc chunks)
+                        </summary>
+                        <div className="mt-2 space-y-2">
+                          <div>
+                            <span className="font-medium text-slate-200">Router Reason:</span> {m.trace.reason}
                           </div>
-                          <div className="text-gray-600 mt-1">{doc.excerpt}</div>
+                          {m.trace.sql_query && (
+                            <pre className="p-2.5 rounded-xl bg-slate-950/90 border border-white/10 text-emerald-300 text-[11px] overflow-x-auto">
+                              {m.trace.sql_query}
+                            </pre>
+                          )}
+                          {m.trace.retrieved_docs.map((doc, dIdx) => (
+                            <div
+                              key={dIdx}
+                              className="p-2.5 rounded-xl bg-white/[0.03] border border-white/10"
+                            >
+                              <div className="font-semibold text-sky-300">
+                                {doc.filename} (similarity: {doc.similarity})
+                              </div>
+                              <div className="text-slate-300 mt-1">{doc.excerpt}</div>
+                            </div>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </details>
-                )}
-              </div>
-            ))}
+                      </details>
+                    )}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+
+              {busy && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 text-xs text-sky-300 mr-4 flex items-center gap-2"
+                >
+                  <span className="w-2 h-2 rounded-full bg-sky-400 animate-ping" />
+                  Querying PostgreSQL ledger & pgvector document store...
+                </motion.div>
+              )}
+            </div>
+
+            {messages.length > 1 && (
+              <button
+                type="button"
+                onClick={scrollChatToBottom}
+                title="Jump to latest reply"
+                className="absolute bottom-2 right-3 p-1.5 rounded-full bg-slate-900/90 border border-white/15 text-slate-300 hover:text-white shadow-lg cursor-pointer"
+              >
+                <ArrowDown className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -261,10 +360,10 @@ export const HybridRagChat: React.FC = () => {
             e.preventDefault();
             askQuestion(question);
           }}
-          className="flex gap-2 pt-3 border-t border-gray-100 mt-4"
+          className="flex gap-2 pt-3 border-t border-white/10 mt-4"
         >
           <input
-            className="flex-1 px-3.5 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-1 focus:ring-primary"
+            className="flex-1 px-3.5 py-2.5 rounded-xl text-sm outline-none focus:ring-2 focus:ring-blue-500/50"
             placeholder="Ask about spending totals, loan balances, or receipt warranties..."
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
@@ -273,7 +372,7 @@ export const HybridRagChat: React.FC = () => {
           <button
             type="submit"
             disabled={busy}
-            className="px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium flex items-center hover:opacity-95 disabled:opacity-60"
+            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold flex items-center shadow-lg shadow-blue-600/25 disabled:opacity-60 cursor-pointer"
           >
             <Send className="w-4 h-4 mr-1.5" /> {busy ? 'Analyzing...' : 'Ask'}
           </button>
