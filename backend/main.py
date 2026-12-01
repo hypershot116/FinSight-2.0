@@ -4,12 +4,14 @@ import inspect
 import json
 import os
 import re
+import secrets
 from datetime import datetime, timedelta
 from typing import List, Optional
 
 import requests
 from fastapi import Request, Depends, FastAPI, Header, HTTPException, Query, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html, get_redoc_html
 from fastapi.security import OAuth2PasswordRequestForm
 from jose import jwt
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -31,18 +33,60 @@ from routers import wealth, profile_tax, rag_analyst
 models.Base.metadata.create_all(bind=engine)
 finance_routes.ensure_finance_schema(engine)
 
-app = FastAPI(title="FinSight API")
+app = FastAPI(title="FinSight API", docs_url=None, redoc_url=None)
 limiter = Limiter(key_func=get_remote_address)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-@app.get("/", tags=["Health"])
-def read_root():
-    return {"service": "FinSight 2.0 API", "status": "online", "docs": "/docs"}
+def _can_execute_swagger(request: Request, unlock_key: Optional[str], db: Session) -> bool:
+    configured_key = os.getenv("SWAGGER_ACCESS_KEY", "").strip()
+    supplied_key = (unlock_key or request.headers.get("X-Swagger-Key") or "").strip()
+    if configured_key and supplied_key and secrets.compare_digest(configured_key, supplied_key):
+        return True
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        token = auth_header.split(" ", 1)[1].strip()
+        try:
+            payload = jwt.decode(token, auth.SECRET_KEY, algorithms=[auth.ALGORITHM])
+            email = (payload.get("sub") or "").strip().lower()
+            if payload.get("type") == "access" and email:
+                user = db.query(models.User).filter(models.User.email == email).first()
+                if user and user.is_active and (user.is_admin or user.is_master_admin):
+                    return True
+        except Exception:
+            pass
+    return False
+
 
 @app.get("/", tags=["Health"])
 def read_root():
     return {"service": "FinSight 2.0 API", "status": "online", "swagger_ui": "/docs", "redoc": "/redoc"}
+
+
+@app.get("/docs", include_in_schema=False)
+def custom_swagger_ui(
+    request: Request,
+    unlock_key: Optional[str] = Query(default=None),
+    db: Session = Depends(get_db),
+):
+    unlocked = _can_execute_swagger(request, unlock_key, db)
+    submit_methods = ["get", "post", "put", "delete", "patch"] if unlocked else []
+    mode_label = "Authorized Execution Mode" if unlocked else "Inspect-Only Mode (Execution Locked)"
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=f"{app.title} — {mode_label}",
+        swagger_ui_parameters={
+            "supportedSubmitMethods": submit_methods,
+            "persistAuthorization": unlocked,
+            "docExpansion": "list",
+            "defaultModelsExpandDepth": 1,
+        },
+    )
+
+
+@app.get("/redoc", include_in_schema=False)
+def custom_redoc_ui():
+    return get_redoc_html(openapi_url=app.openapi_url, title=f"{app.title} — API Reference")
 
 
 app.include_router(finance_routes.router)
@@ -72,9 +116,21 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=allow_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-AI-Key", "X-AI-Provider", "X-Swagger-Key"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 class RegisterRequest(BaseModel):
@@ -197,7 +253,9 @@ def get_current_master_admin(current_user: models.User = Depends(auth.get_curren
 
 # --- AUTH & REGISTRATION ---
 @app.post("/register")
-def register_user(user: RegisterRequest, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def register_user(request: Request, user: RegisterRequest, db: Session = Depends(get_db)):
+    user.email = user.email.strip().lower()
     _validate_password_strength(user.password)
     cleanup_ghost_accounts(db)
 
@@ -228,7 +286,9 @@ def register_user(user: RegisterRequest, db: Session = Depends(get_db)):
 
 
 @app.post("/verify-otp")
-def verify_otp(payload: OTPVerifyRequest, db: Session = Depends(get_db)):
+@limiter.limit("6/minute")
+def verify_otp(request: Request, payload: OTPVerifyRequest, db: Session = Depends(get_db)):
+    payload.email = payload.email.strip().lower()
     user = (
         db.query(models.User)
         .filter(
@@ -258,7 +318,7 @@ def verify_otp(payload: OTPVerifyRequest, db: Session = Depends(get_db)):
 @app.post("/login", response_model=schemas.Token)
 @limiter.limit("10/minute")
 def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == form_data.username).first()
+    user = db.query(models.User).filter(models.User.email == form_data.username.strip().lower()).first()
     if not user or not auth.verify_password(form_data.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -492,7 +552,9 @@ def _call_gemini(api_key: str, prompt: str) -> str:
 
 
 @app.post("/insights/parse")
+@limiter.limit("15/minute")
 def parse_natural_language_tx(
+    request: Request,
     payload: AIParseRequest,
     x_ai_key: Optional[str] = Header(default=None, alias="X-AI-Key"),
     x_ai_provider: Optional[str] = Header(default="groq", alias="X-AI-Provider"),
@@ -515,7 +577,9 @@ def parse_natural_language_tx(
 
 
 @app.get("/insights")
+@limiter.limit("15/minute")
 def get_financial_insights(
+    request: Request,
     month: Optional[str] = Query(default=None, description="YYYY-MM"),
     x_ai_key: Optional[str] = Header(default=None, alias="X-AI-Key"),
     x_ai_provider: Optional[str] = Header(default=None, alias="X-AI-Provider"),
@@ -635,7 +699,8 @@ def verify_reset_token(payload: VerifyResetTokenRequest, db: Session = Depends(g
 
 
 @app.post("/reset-password")
-def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+@limiter.limit("5/minute")
+def reset_password(request: Request, payload: ResetPasswordRequest, db: Session = Depends(get_db)):
     _validate_password_strength(payload.new_password)
     user = _validate_reset_token(payload.token, db)
     user.password_hash = auth.get_password_hash(payload.new_password)
@@ -656,4 +721,4 @@ def demo_login(request: Request, db: Session = Depends(get_db)):
         return {"access_token": auth.create_access_token(data={"sub": user.email}), "token_type": "bearer"}
     except Exception as exc:
         db.rollback()
-        raise HTTPException(status_code=500, detail=f"Demo setup failed: {exc}")
+        raise HTTPException(status_code=500, detail="Demo environment setup failed. Please try again.")
