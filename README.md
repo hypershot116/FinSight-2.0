@@ -1,9 +1,25 @@
-# FinSight 2.0 — Personal Wealth Management & Agentic Hybrid RAG Platform
+# FinSight 2.0 — Personal Wealth & Agentic Hybrid RAG Finance Platform
 
-Full-stack personal finance and wealth management platform built with **FastAPI**, **React (TypeScript)**, **PostgreSQL + pgvector (Neon)**, and multi-provider LLM routing (**Gemini 3.5 Flash-Lite**, **Groq**, **OpenAI**, **Anthropic**).
+Full-stack personal finance, wealth management, and AI document analyst built with **React 19, TypeScript, Tailwind CSS, Framer Motion, FastAPI, and PostgreSQL (`pgvector`)**.
 
-## Core Architecture
-- **Agentic Hybrid RAG Analyst:** Routes natural-language queries across `SQL_ONLY`, `VECTOR_ONLY`, and `HYBRID` execution paths—enforcing tenant-scoped read-only Text-to-SQL for exact ledger aggregations and `pgvector` HNSW cosine similarity search for uploaded PDF/TXT receipts, warranties, and bank policies, with a collapsible **Execution Trace** UI.
-- **Wealth, FDR & Credit Engine:** Tracks savings/checking accounts, Fixed Deposit Receipts (APY & maturity projections), credit card utilization alerts, and 12-month net worth accumulation.
-- **Loan Amortization & Payroll Tax:** Splits EMI payments into principal reduction vs. interest paid, detects recurring burn via **Subscription Radar**, and calculates progressive income tax withholding on salary entries.
-- **Multi-Timeframe Cash Flow Analytics:** Dynamic time-bucketing across `1/4 Mo` (7D), `1M`, `1Q` (3M), `1Y`, `5Y`, and `10Y` windows.
+- **Live Web App:** https://fin-sight-2-0-two.vercel.app
+- **Backend API:** https://finsight-2-0-api.onrender.com
+
+## Core Features
+
+- **Obsidian & Cobalt Liquid-Glass UI (120 FPS / 60 FPS):** Cobalt liquid-silk hero banner, matte obsidian bento cards, and GPU-composited Framer Motion transitions (`transform`/`opacity`) with spring pill navigation and micro-shake feedback banners.
+- **Cash Flow & Interactive Ledger:** Multi-timeframe analytics (**7D, 1M, 3M, 1Y, 5Y, 10Y**), income vs. expense area chart, category breakdown donut chart, quick add/edit/delete transactions, search/type filters, **CSV Import & Export**, and monthly category budgets.
+- **Wealth, FDR & Loan Amortization:** Track Checking, Savings, Credit Cards (utilization % and high-usage alerts), Fixed Deposit Receipts (interest & maturity projections), Auto/Mortgage/Personal loans (EMI & payoff progress), and net worth timeline.
+- **Agentic Hybrid AI Analyst (Text-to-SQL + `pgvector` RAG):** Routes queries across `SQL_ONLY`, `VECTOR_ONLY`, and `HYBRID` paths with tenant-isolated PostgreSQL generation, automatic SQL error-repair rollback, 768-dim PDF/TXT document indexing, transparent execution traces, and **Groq / Gemini / OpenAI / Anthropic** (including BYOK).
+- **Monthly AI Snapshot, Tax & Auth:** One-click monthly AI insights, automated annual tax estimation, global multi-currency support (`BDT`, `USD`, `EUR`, `GBP`), JWT authentication, admin dashboard, and instant **Demo Login**.
+
+## Tech Stack
+
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Framer Motion, TanStack Query, Recharts, `react-markdown`, `remark-gfm`
+- **Backend & DB:** FastAPI, SQLAlchemy, Pydantic, PyPDF, PostgreSQL + `pgvector` (Neon)
+- **Hosting:** Vercel (Frontend) & Render (Backend)
+
+## Local Setup
+
+1. **Backend:** `cd backend && python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt && uvicorn main:app --reload --port 8000`
+2. **Frontend:** `cd frontend && npm install && echo "VITE_API_URL=http://127.0.0.1:8000" > .env.local && npm run dev -- --port 5173`

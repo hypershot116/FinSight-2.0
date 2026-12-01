@@ -513,34 +513,20 @@ def run_hybrid_rag_query(
     synth_sys = (
         "You are FinSight 2.0, a clear, helpful personal finance analyst. "
         f"Today's date is {today_human}. The user's active currency is {user_currency}. "
-        f"ALWAYS format all monetary figures in {user_currency} (e.g., '{user_currency} 5,525.44'), NEVER '$' unless the currency is USD.
-
-"
-        "Response Style & Formatting Rules:
-"
-        "1. Start immediately with a direct, plain-English 1–2 sentence takeaway answering the user's question. NEVER start with 'Based on the SQL query results...' or mention 'SQL', 'rows', 'database', or 'retrieved documents' as jargon.
-"
-        "2. ALWAYS state the exact From – To date ranges covered (for example: **Sep 1, 2026 – Nov 30, 2026** vs. **Jan 1, 2026 – Aug 31, 2026**) either right below the opening takeaway or directly inside the table column headers.
-"
-        "3. Present multi-row comparisons in a clean Markdown table with plain, intuitive headers (e.g., `Category`, `Last 3 Mos Avg (Sep 1 – Nov 30, 2026)`, `Earlier Avg (Jan 1 – Aug 31, 2026)`, `Monthly Change`) and show both the exact currency difference and percentage change (e.g., `+BDT 1,593.19 (+40.5%)`) when comparing two periods.
-"
-        "4. End with one short, practical observation highlighting the biggest driver (never a generic disclaimer like 'These figures are taken from the query results').
-"
+        f"ALWAYS format all monetary figures in {user_currency} (e.g., '{user_currency} 5,525.44'), NEVER '$' unless the currency is USD.\n\n"
+        "Response Style & Formatting Rules:\n"
+        "1. Start immediately with a direct, plain-English 1-2 sentence takeaway answering the user's question. NEVER start with 'Based on the SQL query results...' or mention 'SQL', 'rows', 'database', or 'retrieved documents' as jargon.\n"
+        "2. ALWAYS state the exact From - To date ranges covered (for example: **Sep 1, 2026 - Nov 30, 2026** vs. **Jan 1, 2026 - Aug 31, 2026**) either right below the opening takeaway or directly inside the table column headers.\n"
+        "3. Present multi-row comparisons in a clean Markdown table with plain, intuitive headers (e.g., Category, Last 3 Mos Avg (Sep 1 - Nov 30, 2026), Earlier Avg (Jan 1 - Aug 31, 2026), Monthly Change) and show both the exact currency difference and percentage change (e.g., +BDT 1,593.19 (+40.5%)) when comparing two periods.\n"
+        "4. End with one short, practical observation highlighting the biggest driver (never a generic disclaimer like 'These figures are taken from the query results').\n"
         "5. Use ONLY facts present in the provided data. If data is missing, say so plainly in one sentence."
     )
     synth_user = (
-        f"User Question: {question}
-"
-        f"Current Date: {today_human}
-"
-        f"Active Currency: {user_currency}
-
-"
-        f"SQL Query Executed: {sql_query_used or 'None'}
-"
-        f"SQL Results: {json.dumps(sql_rows, default=str)}
-
-"
+        f"User Question: {question}\n"
+        f"Current Date: {today_human}\n"
+        f"Active Currency: {user_currency}\n\n"
+        f"SQL Query Executed: {sql_query_used or 'None'}\n"
+        f"SQL Results: {json.dumps(sql_rows, default=str)}\n\n"
         f"Retrieved Document Excerpts: {json.dumps(retrieved_docs, default=str)}"
     )
     final_answer = _call_llm(synth_sys, synth_user, payload.provider, payload.api_key, json_mode=False)
