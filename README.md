@@ -4,6 +4,7 @@ Full-stack personal finance, wealth management, and AI document analyst built wi
 
 - **Live Web App:** https://fin-sight-2-0-two.vercel.app
 - **Backend API:** https://finsight-2-0-api.onrender.com
+- **Swagger UI (API Docs):** https://finsight-2-0-api.onrender.com/docs
 
 ## Core Features
 
