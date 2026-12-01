@@ -1,21 +1,30 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
-from sqlalchemy import text
-from pydantic import BaseModel
-from typing import Optional
-from decimal import Decimal
 import datetime
+import math
+from decimal import Decimal
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from database import get_db
 from auth import get_current_user
+from database import get_db
 import models
 
 router = APIRouter(prefix="/api/wealth", tags=["Wealth Management"])
 
+ALLOWED_ACCOUNT_TYPES = {"SAVINGS", "CHECKING", "CREDIT", "FDR"}
+ALLOWED_LOAN_TYPES = {"AUTO", "MORTGAGE", "PERSONAL"}
+
+
+def _require_finite(val: float, label: str, min_val: Optional[float] = None, max_val: float = 10_000_000_000):
+    if not math.isfinite(val) or val > max_val or (min_val is not None and val < min_val):
+        raise HTTPException(status_code=400, detail=f"Invalid {label}.")
+
 
 class AccountCreate(BaseModel):
     institution: str
-    account_type: str  # SAVINGS, CHECKING, CREDIT, FDR
+    account_type: str
     balance: float = 0.0
     credit_limit: Optional[float] = None
     interest_rate: Optional[float] = None
@@ -23,7 +32,7 @@ class AccountCreate(BaseModel):
 
 
 class LoanCreate(BaseModel):
-    loan_type: str  # AUTO, MORTGAGE, PERSONAL
+    loan_type: str
     name: str
     principal: float
     remaining_balance: float
@@ -118,10 +127,22 @@ def create_account(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    institution = payload.institution.strip()[:100]
+    acc_type = payload.account_type.strip().upper()
+    if not institution:
+        raise HTTPException(status_code=400, detail="Institution name is required.")
+    if acc_type not in ALLOWED_ACCOUNT_TYPES:
+        raise HTTPException(status_code=400, detail="Invalid account type.")
+    _require_finite(payload.balance, "balance", min_val=0.0 if acc_type != "CHECKING" else -10_000_000.0)
+    if payload.credit_limit is not None:
+        _require_finite(payload.credit_limit, "credit limit", min_val=0.01)
+    if payload.interest_rate is not None:
+        _require_finite(payload.interest_rate, "interest rate", min_val=0.0, max_val=100.0)
+
     acc = models.Account(
         user_id=current_user.id,
-        institution=payload.institution,
-        account_type=payload.account_type.upper(),
+        institution=institution,
+        account_type=acc_type,
         balance=Decimal(str(payload.balance)),
         credit_limit=Decimal(str(payload.credit_limit)) if payload.credit_limit is not None else None,
         interest_rate=Decimal(str(payload.interest_rate)) if payload.interest_rate is not None else None,
@@ -140,8 +161,7 @@ def delete_account(
     current_user: models.User = Depends(get_current_user),
 ):
     acc = db.query(models.Account).filter(
-        models.Account.id == account_id,
-        models.Account.user_id == current_user.id,
+        models.Account.id == account_id, models.Account.user_id == current_user.id
     ).first()
     if not acc:
         raise HTTPException(status_code=404, detail="Account not found")
@@ -156,10 +176,23 @@ def create_loan(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    loan_type = payload.loan_type.strip().upper()
+    name = payload.name.strip()[:100]
+    if loan_type not in ALLOWED_LOAN_TYPES:
+        raise HTTPException(status_code=400, detail="Invalid loan type.")
+    if not name:
+        raise HTTPException(status_code=400, detail="Loan name is required.")
+    _require_finite(payload.principal, "principal", min_val=0.01)
+    _require_finite(payload.remaining_balance, "remaining balance", min_val=0.0)
+    _require_finite(payload.apr, "APR", min_val=0.0, max_val=100.0)
+    _require_finite(payload.monthly_emi, "monthly EMI", min_val=0.01)
+    if payload.term_months < 1 or payload.term_months > 600:
+        raise HTTPException(status_code=400, detail="Term months must be between 1 and 600.")
+
     loan = models.Loan(
         user_id=current_user.id,
-        loan_type=payload.loan_type.upper(),
-        name=payload.name,
+        loan_type=loan_type,
+        name=name,
         principal=Decimal(str(payload.principal)),
         remaining_balance=Decimal(str(payload.remaining_balance)),
         apr=Decimal(str(payload.apr)),
@@ -180,8 +213,7 @@ def record_loan_payment(
     current_user: models.User = Depends(get_current_user),
 ):
     loan = db.query(models.Loan).filter(
-        models.Loan.id == loan_id,
-        models.Loan.user_id == current_user.id,
+        models.Loan.id == loan_id, models.Loan.user_id == current_user.id
     ).first()
     if not loan:
         raise HTTPException(status_code=404, detail="Loan not found")
@@ -190,7 +222,12 @@ def record_loan_payment(
     if rem <= 0:
         raise HTTPException(status_code=400, detail="Loan is already paid off")
 
-    payment = Decimal(str(payload.amount)) if payload.amount else Decimal(str(loan.monthly_emi))
+    if payload.amount is not None:
+        _require_finite(payload.amount, "payment amount", min_val=0.01)
+        payment = Decimal(str(payload.amount))
+    else:
+        payment = Decimal(str(loan.monthly_emi))
+
     monthly_rate = (Decimal(str(loan.apr)) / Decimal("100")) / Decimal("12")
     interest_paid = (rem * monthly_rate).quantize(Decimal("0.01"))
     principal_paid = max(Decimal("0.00"), payment - interest_paid)

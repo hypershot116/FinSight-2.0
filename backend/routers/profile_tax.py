@@ -1,16 +1,18 @@
-from fastapi import APIRouter, Depends
-from sqlalchemy.orm import Session
-from sqlalchemy import text
-from pydantic import BaseModel
-from typing import Optional
-from decimal import Decimal
 import datetime
+import math
+from decimal import Decimal
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
-from database import get_db
 from auth import get_current_user
+from database import get_db
 import models
 
 router = APIRouter(prefix="/api", tags=["Profile & Tax"])
+ALLOWED_CURRENCIES = {"USD", "BDT", "EUR", "GBP"}
 
 
 class ProfileUpdate(BaseModel):
@@ -93,15 +95,22 @@ def update_profile_settings(
         db.add(settings)
 
     if payload.name is not None:
-        current_user.name = payload.name
+        current_user.name = payload.name.strip()[:100]
     if payload.phone_number is not None:
-        settings.phone_number = payload.phone_number
+        settings.phone_number = payload.phone_number.strip()[:30]
     if payload.avatar_url is not None:
-        settings.avatar_url = payload.avatar_url
+        clean_url = payload.avatar_url.strip()
+        if clean_url and (not clean_url.startswith("https://") or len(clean_url) > 500):
+            raise HTTPException(status_code=400, detail="Avatar URL must use HTTPS and be under 500 characters.")
+        settings.avatar_url = clean_url or None
     if payload.base_currency is not None:
-        settings.base_currency = payload.base_currency.upper()
+        code = payload.base_currency.strip().upper()
+        if code not in ALLOWED_CURRENCIES:
+            raise HTTPException(status_code=400, detail="Unsupported currency.")
+        settings.base_currency = code
+        current_user.currency = code
     if payload.theme is not None:
-        settings.theme = payload.theme
+        settings.theme = payload.theme.strip()[:20]
     if payload.email_notifications is not None:
         settings.email_notifications = payload.email_notifications
 
@@ -140,6 +149,11 @@ def update_tax_profile(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    if payload.tax_year < 2000 or payload.tax_year > 2100:
+        raise HTTPException(status_code=400, detail="Invalid tax year.")
+    if not math.isfinite(payload.estimated_annual_gross) or payload.estimated_annual_gross < 0 or payload.estimated_annual_gross > 10_000_000_000:
+        raise HTTPException(status_code=400, detail="Invalid estimated annual gross income.")
+
     tp = db.query(models.TaxProfile).filter(models.TaxProfile.user_id == current_user.id).first()
     if not tp:
         tp = models.TaxProfile(user_id=current_user.id)
@@ -157,6 +171,10 @@ def log_salary_with_withholding(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_current_user),
 ):
+    if not math.isfinite(payload.gross_amount) or payload.gross_amount <= 0 or payload.gross_amount > 1_000_000_000:
+        raise HTTPException(status_code=400, detail="Gross salary must be a positive number.")
+
+    title = payload.title.strip()[:120] or "Monthly Salary"
     tp = db.query(models.TaxProfile).filter(models.TaxProfile.user_id == current_user.id).first()
     gross_pay = Decimal(str(payload.gross_amount))
     annual_est = Decimal(str(tp.estimated_annual_gross)) if (tp and tp.estimated_annual_gross) else (gross_pay * Decimal("12"))
@@ -172,7 +190,7 @@ def log_salary_with_withholding(
             "INSERT INTO transactions (user_id, amount, title, category, type, date) "
             "VALUES (:u, :a, :t, 'Salary', CAST('INCOME' AS transactiontype), :d)"
         ),
-        {"u": current_user.id, "a": float(gross_pay), "t": payload.title, "d": tx_time},
+        {"u": current_user.id, "a": float(gross_pay), "t": title, "d": tx_time},
     )
 
     if tax_deducted > 0:

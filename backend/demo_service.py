@@ -12,6 +12,7 @@ def ensure_demo_user_and_seed(db: Session) -> models.User:
             email=DEMO_EMAIL,
             password_hash=auth.get_password_hash(secrets.token_urlsafe(32)),
             location="Dhaka",
+            currency="BDT",
             is_active=True,
         )
         db.add(user)
