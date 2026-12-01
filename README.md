@@ -54,6 +54,21 @@ User Question ─▶ LLM Intent Router ─┬─▶ SQL_ONLY    ──▶ Guarde
 
 ---
 
+## Security & Privacy Architecture
+
+FinSight 2.0 implements defense-in-depth protections across the API perimeter, authentication layer, database queries, and Hybrid RAG pipeline:
+
+- **Inspect-Only Swagger UI Lock:** `/docs` defaults to read-only inspection (`supportedSubmitMethods: []`) so visitors can review API schemas without executing calls. Interactive execution unlocks only via a constant-time `SWAGGER_ACCESS_KEY` (`?unlock_key=...` or `X-Swagger-Key`) or an authenticated Admin JWT.
+- **Authentication & Account Protection:** Bcrypt password hashing (12 rounds), strong password policy enforcement, 30-minute expiring HS256 JWT access tokens, single-use password-fingerprinted reset tokens, OTP verification with automatic 24-hour ghost-account cleanup, and role-based Admin / Master Admin access controls.
+- **API Perimeter, CORS & Security Headers:** Strict CORS origin/method/header allowlists, IP-based `slowapi` rate limiting across login, OTP, password reset, AI insights, document uploads, and RAG queries, plus `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, and `Strict-Transport-Security` headers.
+- **Multi-Tenant SQL & RAG Sandboxing:**
+  - Every SQL and vector query enforces strict tenant isolation (`user_id = :uid`).
+  - Text-to-SQL execution blocks write/DDL keywords, strips SQL comments, validates table references against a strict allowlist (`transactions`, `accounts`, `loans`, `tax_profiles`), and applies a 5-second PostgreSQL `statement_timeout`.
+  - Document uploads enforce a 5 MB file limit, 25-page / 40-chunk caps, filename sanitization, and `<document_excerpts>` data-boundary isolation against prompt injection.
+- **Input Validation & XSS Prevention:** Finite positive bounds checks on all monetary and loan endpoints, bulk CSV import caps, and HTTPS-only validation on profile avatar URLs.
+
+---
+
 ## Tech Stack
 
 | Layer | Technologies |
