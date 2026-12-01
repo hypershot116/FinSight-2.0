@@ -38,6 +38,10 @@ app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 @app.get("/", tags=["Health"])
 def read_root():
+    return {"service": "FinSight 2.0 API", "status": "online", "docs": "/docs"}
+
+@app.get("/", tags=["Health"])
+def read_root():
     return {"service": "FinSight 2.0 API", "status": "online", "swagger_ui": "/docs", "redoc": "/redoc"}
 
 
