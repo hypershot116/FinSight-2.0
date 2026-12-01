@@ -1,19 +1,86 @@
-# FinSight 2.0 — Personal Wealth & Agentic Hybrid RAG Finance Platform
+# FinSight 2.0 — Agentic Hybrid RAG & Personal Wealth Platform
 
-Full-stack personal finance, wealth management, and AI document analyst built with **React 19, TypeScript, Tailwind CSS, Framer Motion, FastAPI, and PostgreSQL (`pgvector`)**.
+FinSight 2.0 is a full-stack personal finance, wealth management, and AI document intelligence platform built with **React 19, TypeScript, Tailwind CSS, Framer Motion, FastAPI, and PostgreSQL (`pgvector`)**.
 
 - **Live Web App:** https://fin-sight-2-0-two.vercel.app
 - **Backend API:** https://finsight-2-0-api.onrender.com
-- **Swagger UI (API Docs):** https://finsight-2-0-api.onrender.com/docs
+- **Interactive Swagger UI:** https://finsight-2-0-api.onrender.com/docs
 
-## Core Features
-- **Obsidian & Cobalt Liquid-Glass UI (120 FPS / 60 FPS):** Cobalt liquid-silk hero banner, matte obsidian bento cards, and GPU-composited Framer Motion transitions (`transform`/`opacity`) with spring pill navigation and micro-shake feedback banners.
-- **Cash Flow & Interactive Ledger:** Multi-timeframe analytics (**7D, 1M, 3M, 1Y, 5Y, 10Y**), area & donut charts, quick add/edit/delete transactions, search/type filters, **CSV Import & Export**, and monthly category budgets.
-- **Wealth, FDR & Loan Amortization:** Checking, Savings, Credit Cards (utilization % and warnings), Fixed Deposit Receipts (interest & maturity projections), Auto/Mortgage/Personal loans (EMI & payoff progress), and net worth timeline.
-- **Agentic Hybrid AI Analyst (Text-to-SQL + `pgvector` RAG):** Routes queries across `SQL_ONLY`, `VECTOR_ONLY`, and `HYBRID` paths with tenant-isolated PostgreSQL generation, automatic SQL error-repair rollback, 768-dim PDF/TXT indexing, execution traces, and **Groq / Gemini / OpenAI / Anthropic** (including BYOK).
-- **Monthly AI Snapshot, Tax & Auth:** One-click monthly AI insights, annual tax estimation, multi-currency support (`BDT`, `USD`, `EUR`, `GBP`), JWT auth, admin dashboard, and **Demo Login**.
+---
+
+## Flagship Feature: Agentic Hybrid AI Analyst (Text-to-SQL + `pgvector` RAG)
+
+Unlike single-mode chatbots that hallucinate financial math or ignore uploaded PDFs, FinSight 2.0 runs a **three-stage agentic retrieval pipeline** across both structured PostgreSQL ledger tables and unstructured financial documents:
+
+```text
+User Question ─▶ LLM Intent Router ─┬─▶ SQL_ONLY    ──▶ Guarded PostgreSQL Text-to-SQL (Tenant-Isolated)
+                                    ├─▶ VECTOR_ONLY ──▶ pgvector Cosine Search (768-dim Embeddings)
+                                    └─▶ HYBRID      ──▶ Parallel SQL + Vector Retrieval ─▶ Grounded Synthesis
+```
+
+### Hybrid RAG Capabilities
+- **Dynamic 3-Way Intent Routing:** Classifies every query into **`SQL_ONLY`** (spending totals, multi-month trends, loan/EMI balances), **`VECTOR_ONLY`** (warranties, return windows, bank terms), or **`HYBRID`** (combining live credit card utilization with late-fee clauses from policy PDFs).
+- **Self-Healing, Guarded Text-to-SQL Engine:**
+  - Enforces read-only `SELECT` / `WITH` queries with a strict forbidden-keyword filter and mandatory tenant isolation (`user_id = :uid`).
+  - Anchors rolling multi-month comparisons to completed calendar months (`DATE_TRUNC`) so partial current-month dates never distort averages.
+  - Includes an automatic **SQL error-repair retry loop** with `db.rollback()` transaction recovery and formats all figures in the user's active currency (`BDT`, `USD`, `EUR`, `GBP`).
+- **Document Knowledge Vault (`pgvector`):**
+  - Upload **PDF** (`pypdf`) or **TXT** receipts, warranty certificates, bank policies, and FDR/loan statements.
+  - Chunks documents (`800` characters with `120`-character overlap), generates 768-dimensional embeddings (`gemini-embedding-001` / `text-embedding-3-small`), auto-backfills missing vectors, and combines cosine similarity (`<=>`) with lexical keyword fallback.
+- **Glass-Box Execution Trace & Rich Formatting:**
+  - Every response includes an expandable **Execution Trace** revealing the selected route, router reasoning, exact PostgreSQL query executed, row count, and retrieved document chunks with similarity scores.
+  - Renders structured Markdown tables (`react-markdown` + `remark-gfm`) with explicit **From – To** date ranges and plain-English takeaways.
+- **Multi-Provider & BYOK Support:** Switch seamlessly between **Groq (`openai/gpt-oss-120b`)**, **Google Gemini (`gemini-2.5-flash`)**, **OpenAI (`gpt-4o-mini`)**, and **Anthropic (`claude-3-5-haiku`)**, with optional Bring-Your-Own-Key (`localStorage`) overrides.
+
+---
+
+## Core Platform Modules
+
+### 1. Obsidian & Cobalt Liquid-Glass UI (120 FPS / 60 FPS Motion)
+- **Cobalt Liquid-Silk Hero Banner:** Displays live net cash flow, active timeframe badge, `+ Add Income` / `- Add Expense` quick-action pills, month switcher, and frosted 2x2 KPI stat tiles.
+- **GPU-Composited Framer Motion:** Custom primitives (`MotionPrimitives.tsx`) animating strictly `transform` and `opacity` for 120Hz/60Hz spring pill navigation, staggered bento card reveals, and micro-shake feedback banners.
+
+### 2. Cash Flow & Interactive Transaction Ledger
+- **Multi-Timeframe Analytics:** Instant aggregation across **7D (`1/4 Mo`), 1M, 3M (`1Q`), 1Y, 5Y, and 10Y** windows with dynamic chronological bucketing.
+- **Visualizations & Ledger Tools:** Income vs. expense area chart, category breakdown donut chart, quick add/inline edit/delete, search & type filters, **CSV Import & Export**, and monthly category budget progress bars.
+
+### 3. Wealth, FDR & Loan Amortization
+- **Accounts & Credit Cards:** Track Checking, Savings, Credit Cards (live utilization % and high-utilization warnings), and Fixed Deposit Receipts (interest rate & maturity value projections).
+- **Loans & Net Worth:** Track Auto, Mortgage, and Personal loans (principal, remaining balance, APR, monthly EMI, payoff %) alongside a historical net worth timeline.
+
+### 4. Monthly AI Snapshot, Tax Estimator & Demo Mode
+- **Monthly AI Snapshot:** One-click monthly spending summary directly on the overview dashboard with custom Groq/Gemini API key overrides.
+- **Tax & Auth:** Automated annual income tax estimation, effective tax rate and withheld tax tracking, multi-currency settings, JWT authentication, admin dashboard (`/admin`), and one-click **Demo Login**.
+
+---
 
 ## Tech Stack
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Framer Motion, TanStack Query, Recharts, `react-markdown`, `remark-gfm`
-- **Backend & DB:** FastAPI, SQLAlchemy, Pydantic, PyPDF, PostgreSQL + `pgvector` (Neon)
-- **Hosting:** Vercel (Frontend) & Render (Backend)
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS, Framer Motion, TanStack React Query, Recharts, `react-markdown`, `remark-gfm` |
+| **Backend** | FastAPI, SQLAlchemy, Pydantic, PyPDF (`pypdf`), HTTPX, JWT Auth |
+| **Database & Vector Store** | PostgreSQL with `pgvector` (Neon) |
+| **AI Models** | Groq (`openai/gpt-oss-120b`), Gemini (`gemini-2.5-flash`, `gemini-embedding-001`), OpenAI, Anthropic |
+| **Deployment** | Vercel (Frontend) & Render (Backend API) |
+
+---
+
+## Local Development Setup
+
+### 1. Backend (FastAPI)
+```bash
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+### 2. Frontend (Vite + React)
+```bash
+cd frontend
+npm install
+echo "VITE_API_URL=[http://127.0.0.1:8000](http://127.0.0.1:8000)" > .env.local
+npm run dev -- --port 5173
+```
