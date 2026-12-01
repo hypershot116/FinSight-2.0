@@ -266,21 +266,21 @@ export default function Dashboard() {
       {activeTab === 'overview' && (
         <>
           {/* KPI Cards (Synced to Active Timeframe) */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
-            <div className="bg-surface p-5 rounded-2xl shadow-card">
-              <div className="flex text-textMuted mb-2 items-center text-sm font-medium"><Wallet className="w-4 h-4 mr-2" /> Net Flow ({rangeBadgeLabel})</div>
-              <div className="text-3xl font-bold text-textMain">{fmt(income - expense)}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-6">
+            <div className="bg-surface p-5 rounded-2xl shadow-card min-w-0">
+              <div className="flex text-textMuted mb-2 items-center text-sm font-medium"><Wallet className="w-4 h-4 mr-2 shrink-0" /> <span className="truncate">Net Flow ({rangeBadgeLabel})</span></div>
+              <div className="text-xl sm:text-2xl 2xl:text-3xl font-bold text-textMain tabular-nums truncate" title={fmt(income - expense)}>{fmt(income - expense)}</div>
             </div>
-            <div className="bg-surface p-5 rounded-2xl shadow-card">
-              <div className="flex text-textMuted mb-2 items-center text-sm font-medium"><TrendingDown className="w-4 h-4 mr-2" /> Income ({cashFlowRange})</div>
-              <div className="text-3xl font-bold text-success">{fmt(income)}</div>
+            <div className="bg-surface p-5 rounded-2xl shadow-card min-w-0">
+              <div className="flex text-textMuted mb-2 items-center text-sm font-medium"><TrendingDown className="w-4 h-4 mr-2 shrink-0" /> <span className="truncate">Income ({cashFlowRange})</span></div>
+              <div className="text-xl sm:text-2xl 2xl:text-3xl font-bold text-success tabular-nums truncate" title={fmt(income)}>{fmt(income)}</div>
             </div>
-            <div className="bg-surface p-5 rounded-2xl shadow-card">
-              <div className="flex text-textMuted mb-2 items-center text-sm font-medium"><TrendingUp className="w-4 h-4 mr-2" /> Expense ({cashFlowRange})</div>
-              <div className="text-3xl font-bold text-danger">{fmt(expense)}</div>
+            <div className="bg-surface p-5 rounded-2xl shadow-card min-w-0">
+              <div className="flex text-textMuted mb-2 items-center text-sm font-medium"><TrendingUp className="w-4 h-4 mr-2 shrink-0" /> <span className="truncate">Expense ({cashFlowRange})</span></div>
+              <div className="text-xl sm:text-2xl 2xl:text-3xl font-bold text-danger tabular-nums truncate" title={fmt(expense)}>{fmt(expense)}</div>
             </div>
-            <div className="bg-surface p-5 rounded-2xl shadow-card">
-              <div className="flex text-textMuted mb-2 items-center text-sm font-medium"><PieIcon className="w-4 h-4 mr-2" /> Breakdown ({cashFlowRange})</div>
+            <div className="bg-surface p-5 rounded-2xl shadow-card min-w-0">
+              <div className="flex text-textMuted mb-2 items-center text-sm font-medium"><PieIcon className="w-4 h-4 mr-2 shrink-0" /> <span className="truncate">Breakdown ({cashFlowRange})</span></div>
               <div className="h-24 flex items-center justify-center">
                 {breakdownData.length ? (
                   <ResponsiveContainer width="100%" height="100%"><PieChart><Pie data={breakdownData} innerRadius={25} outerRadius={40} dataKey="value" stroke="none">{breakdownData.map((e, i) => <Cell key={i} fill={e.color} />)}</Pie><Tooltip contentStyle={{ borderRadius: '8px', border: 'none' }} /></PieChart></ResponsiveContainer>
