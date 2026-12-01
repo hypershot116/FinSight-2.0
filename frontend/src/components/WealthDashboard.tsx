@@ -164,49 +164,49 @@ export const WealthDashboard: React.FC<{ currency?: string }> = ({ currency = 'B
   return (
     <div className="space-y-6">
       {/* Net Worth Summary KPIs */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-        <div className="bg-surface p-5 rounded-2xl shadow-card">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
+        <div className="bg-surface p-5 rounded-2xl shadow-card min-w-0">
           <div className="flex items-center text-sm font-medium text-textMuted mb-2">
             <TrendingUp className="w-4 h-4 mr-2 text-primary" /> Net Worth
           </div>
-          <div className={`text-3xl font-bold ${summary.net_worth >= 0 ? 'text-success' : 'text-danger'}`}>
+          <div className={`text-xl sm:text-2xl 2xl:text-3xl tabular-nums truncate font-bold ${summary.net_worth >= 0 ? 'text-success' : 'text-danger'}`}>
             {fmt(summary.net_worth)}
           </div>
           <p className="text-xs text-textMuted mt-1">Assets minus Credit & Loans</p>
         </div>
 
-        <div className="bg-surface p-5 rounded-2xl shadow-card">
+        <div className="bg-surface p-5 rounded-2xl shadow-card min-w-0">
           <div className="flex items-center text-sm font-medium text-textMuted mb-2">
             <Landmark className="w-4 h-4 mr-2 text-primary" /> Liquid Assets & FDR
           </div>
-          <div className="text-3xl font-bold text-textMain">{fmt(summary.total_assets)}</div>
+          <div className="text-xl sm:text-2xl 2xl:text-3xl tabular-nums truncate font-bold text-textMain">{fmt(summary.total_assets)}</div>
           <p className="text-xs text-textMuted mt-1">
             {accounts.filter((a) => a.account_type !== 'CREDIT').length} active deposit accounts
           </p>
         </div>
 
-        <div className="bg-surface p-5 rounded-2xl shadow-card">
+        <div className="bg-surface p-5 rounded-2xl shadow-card min-w-0">
           <div className="flex items-center text-sm font-medium text-textMuted mb-2">
             <CreditCard className="w-4 h-4 mr-2 text-amber-500" /> Total Liabilities
           </div>
-          <div className="text-3xl font-bold text-danger">{fmt(summary.total_liabilities)}</div>
+          <div className="text-xl sm:text-2xl 2xl:text-3xl tabular-nums truncate font-bold text-danger">{fmt(summary.total_liabilities)}</div>
           <p className="text-xs text-textMuted mt-1">
             Cards: {fmt(summary.credit_card_debt)} • Loans: {fmt(summary.loan_debt)}
           </p>
         </div>
 
-        <div className="bg-surface p-5 rounded-2xl shadow-card">
+        <div className="bg-surface p-5 rounded-2xl shadow-card min-w-0">
           <div className="flex items-center text-sm font-medium text-textMuted mb-2">
             <Repeat className="w-4 h-4 mr-2 text-purple-600" /> Passive Burn Rate
           </div>
-          <div className="text-3xl font-bold text-textMain">{fmt(subs.monthly_passive_burn)}/mo</div>
+          <div className="text-xl sm:text-2xl 2xl:text-3xl tabular-nums truncate font-bold text-textMain">{fmt(subs.monthly_passive_burn)}/mo</div>
           <p className="text-xs text-textMuted mt-1">{fmt(subs.annual_passive_burn)} annualized</p>
         </div>
       </div>
 
       {/* 12-Month Net Worth Timeline */}
       {timeline.length > 0 && (
-        <div className="bg-surface p-6 rounded-2xl shadow-card">
+        <div className="bg-surface p-6 rounded-2xl shadow-card min-w-0">
           <h3 className="text-lg font-bold text-textMain mb-4">Net Worth Accumulation Timeline (12 Months)</h3>
           <div className="grid grid-cols-6 sm:grid-cols-12 gap-3 items-end h-40 pt-6">
             {timeline.map((pt) => {
@@ -233,7 +233,7 @@ export const WealthDashboard: React.FC<{ currency?: string }> = ({ currency = 'B
 
       {/* Banking, FDR & Credit Utilization */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-surface p-6 rounded-2xl shadow-card space-y-4">
+        <div className="lg:col-span-2 bg-surface p-6 rounded-2xl shadow-card space-y-4 min-w-0">
           <h3 className="text-lg font-bold text-textMain">Bank Accounts, FDRs & Credit Cards</h3>
           <div className="space-y-3">
             {accounts.map((acc) => (
@@ -294,7 +294,7 @@ export const WealthDashboard: React.FC<{ currency?: string }> = ({ currency = 'B
         </div>
 
         {/* Add Account Form */}
-        <form onSubmit={handleAddAccount} className="bg-surface p-6 rounded-2xl shadow-card space-y-3">
+        <form onSubmit={handleAddAccount} className="bg-surface p-6 rounded-2xl shadow-card space-y-3 min-w-0">
           <h3 className="text-lg font-bold text-textMain">Add Account / FDR / Card</h3>
           <input
             className="w-full px-3 py-2 border rounded-lg text-sm bg-white outline-none focus:ring-1 focus:ring-primary"
@@ -353,7 +353,7 @@ export const WealthDashboard: React.FC<{ currency?: string }> = ({ currency = 'B
 
       {/* Loans Amortization & Subscription Radar */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4">
+        <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4 min-w-0">
           <h3 className="text-lg font-bold text-textMain">Debt & Loan Amortization</h3>
           {emiReceipt && (
             <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800 flex items-center">
@@ -443,7 +443,7 @@ export const WealthDashboard: React.FC<{ currency?: string }> = ({ currency = 'B
         </div>
 
         {/* Subscription Radar */}
-        <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4">
+        <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4 min-w-0">
           <div className="flex justify-between items-center">
             <h3 className="text-lg font-bold text-textMain">Subscription Radar</h3>
             <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-purple-50 text-purple-700">

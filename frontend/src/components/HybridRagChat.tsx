@@ -112,7 +112,7 @@ export const HybridRagChat: React.FC = () => {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
       {/* Document Knowledge Vault */}
-      <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4">
+      <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4 min-w-0">
         <div>
           <h3 className="text-lg font-bold text-textMain flex items-center">
             <FileText className="w-5 h-5 mr-2 text-primary" /> Document Vault (pgvector)
@@ -164,7 +164,7 @@ export const HybridRagChat: React.FC = () => {
       </div>
 
       {/* Agentic Hybrid RAG Chat */}
-      <div className="lg:col-span-2 bg-surface p-6 rounded-2xl shadow-card flex flex-col justify-between min-h-[540px]">
+      <div className="lg:col-span-2 bg-surface p-6 rounded-2xl shadow-card flex flex-col justify-between min-h-[540px] min-w-0">
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-gray-100">
             <div>

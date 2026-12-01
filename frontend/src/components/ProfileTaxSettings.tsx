@@ -99,7 +99,7 @@ export const ProfileTaxSettings: React.FC<{ onCurrencyChange?: (c: string) => vo
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Identity & Preferences */}
-        <form onSubmit={saveProfile} className="bg-surface p-6 rounded-2xl shadow-card space-y-4">
+        <form onSubmit={saveProfile} className="bg-surface p-6 rounded-2xl shadow-card space-y-4 min-w-0">
           <h3 className="text-lg font-bold text-textMain flex items-center">
             <UserCog className="w-5 h-5 mr-2 text-primary" /> Identity & App Preferences
           </h3>
@@ -163,7 +163,7 @@ export const ProfileTaxSettings: React.FC<{ onCurrencyChange?: (c: string) => vo
         </form>
 
         {/* Automated Income Tax & Payroll Withholding */}
-        <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4">
+        <div className="bg-surface p-6 rounded-2xl shadow-card space-y-4 min-w-0">
           <h3 className="text-lg font-bold text-textMain flex items-center">
             <Calculator className="w-5 h-5 mr-2 text-primary" /> Automated Income Tax Engine
           </h3>
