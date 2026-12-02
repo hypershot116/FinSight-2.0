@@ -13,6 +13,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('token'));
+
   useEffect(() => {
     const syncAuth = (e: StorageEvent) => {
       if (e.key === 'token' || e.key === null) setToken(localStorage.getItem('token'));
@@ -21,11 +22,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     return () => window.removeEventListener('storage', syncAuth);
   }, []);
 
-  const saveToken = (t: string) => { localStorage.setItem('token', t); setToken(t); };
+  const saveToken = (t: string) => {
+    localStorage.setItem('token', t);
+    setToken(t);
+  };
 
   const login = async (email: string, password: string) => {
     const fd = new URLSearchParams({ username: email, password });
-    const res = await api.post('/login', fd, { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    const res = await api.post('/login', fd, {
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    });
     saveToken(res.data.access_token);
   };
 
@@ -34,8 +40,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     saveToken(res.data.access_token);
   };
 
-  const logout = () => { localStorage.removeItem('token');
-    Object.keys(sessionStorage).filter((k) => k.startsWith('finsight_')).forEach((k) => sessionStorage.removeItem(k)); setToken(null); window.location.href = '/login'; };
+  const logout = () => {
+    localStorage.removeItem('token');
+    localStorage.removeItem('finsight_ai_key');
+    localStorage.removeItem('finsight_ai_provider');
+    Object.keys(sessionStorage)
+      .filter((k) => k.startsWith('finsight_'))
+      .forEach((k) => sessionStorage.removeItem(k));
+    setToken(null);
+    window.location.href = '/login';
+  };
 
   return (
     <AuthContext.Provider value={{ token, login, loginDemo, logout, isAuthenticated: !!token }}>

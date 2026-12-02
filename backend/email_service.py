@@ -25,6 +25,15 @@ def generate_otp() -> str:
     return str(secrets.randbelow(900000) + 100000)
 
 
+def _primary_frontend_url() -> str:
+    raw = os.getenv("FRONTEND_URL", "http://localhost:5173")
+    for candidate in raw.split(","):
+        cleaned = candidate.strip().rstrip("/")
+        if cleaned:
+            return cleaned
+    return "http://localhost:5173"
+
+
 def _send_brevo_email(to_email: str, subject: str, html_content: str) -> bool:
     api_key = os.getenv("BREVO_API_KEY")
     sender_email = os.getenv("BREVO_SENDER_EMAIL", "blackaudition01@gmail.com")
@@ -49,7 +58,7 @@ def _send_brevo_email(to_email: str, subject: str, html_content: str) -> bool:
     )
 
     if response.status_code not in (200, 201, 202):
-        raise Exception(f"Email delivery failed ({response.status_code}): {response.text}")
+        raise Exception(f"Email delivery failed ({response.status_code}): {response.text[:200]}")
     return True
 
 
@@ -70,7 +79,7 @@ def send_otp_email(to_email: str, otp: str) -> bool:
 
 
 def send_password_reset_email(to_email: str, token: str) -> bool:
-    frontend_url = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+    frontend_url = _primary_frontend_url()
     reset_link = f"{frontend_url}/reset-password?token={token}"
 
     html_content = f"""
