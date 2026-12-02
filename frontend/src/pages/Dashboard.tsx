@@ -433,7 +433,7 @@ export default function Dashboard() {
     { id: 'overview', label: 'Overview', icon: Wallet },
     { id: 'wealth', label: 'Wealth & Loans', icon: Landmark },
     { id: 'rag', label: 'Hybrid AI Analyst', icon: Bot },
-    { id: 'settings', label: 'Tax & Settings', icon: Settings },
+    { id: 'settings', label: 'Profile & Tax', icon: Settings },
   ] as const;
 
   React.useEffect(() => {
@@ -629,7 +629,15 @@ export default function Dashboard() {
           </div>
 
           <div className="p-2.5 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('settings');
+                setMobileNavOpen(false);
+              }}
+              title="Open Profile & Tax Settings"
+              className="flex items-center gap-2.5 min-w-0 text-left hover:opacity-85 transition-opacity cursor-pointer"
+            >
               <div className="w-8 h-8 rounded-full bg-gradient-to-br from-teal-200 to-cyan-300 flex items-center justify-center text-xs font-extrabold text-slate-900 shrink-0">
                 {displayName.slice(0, 2).toUpperCase()}
               </div>
@@ -645,7 +653,7 @@ export default function Dashboard() {
                     : 'Personal Ledger'}
                 </p>
               </div>
-            </div>
+            </button>
 
             <motion.button
               whileTap={{ scale: 0.94 }}
