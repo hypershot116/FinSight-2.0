@@ -77,8 +77,10 @@ class TaxProfile(Base):
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), unique=True)
     tax_year = Column(Integer, default=2026)
+    country_code = Column(String, default="BD")
     estimated_annual_gross = Column(Numeric(12, 2), default=0.00)
     total_tax_withheld = Column(Numeric(12, 2), default=0.00)
+    slabs_json = Column(Text, nullable=True)
 
 class ProfileSettings(Base):
     __tablename__ = "profile_settings"

@@ -3,139 +3,314 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
-  --obsidian-bg: #07090f;
-  --obsidian-card: rgba(14, 19, 31, 0.76);
-  --obsidian-card-elevated: rgba(20, 27, 43, 0.84);
-  --obsidian-border: rgba(255, 255, 255, 0.08);
-  --cobalt-primary: #2563eb;
-  --cobalt-glow: #38bdf8;
+  color-scheme: light;
+  --cxr-teal-deep: #0f3b4a;
+  --cxr-teal-mid: #1f6478;
+  --cxr-teal-light: #4fa3b5;
+  --cxr-ink: #0c1b26;
+  --cxr-muted: #2d4654;
+  --cxr-charcoal: #1e242b;
 }
 
 html,
 body,
 #root {
-  background-color: var(--obsidian-bg);
-  color: #f8fafc;
+  background-color: #0f3b4a;
+  color: var(--cxr-ink);
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Global Obsidian Glass Compatibility Layer for Sub-Tabs & Auth Screens */
+/* Rich Multi-Layered Slate-Teal & Aquamarine Gradient Backdrop for Refraction */
 .obsidian-glass-theme {
+  position: relative;
   background:
-    radial-gradient(1100px 480px at 18% -8%, rgba(37, 99, 235, 0.22), transparent 62%),
-    radial-gradient(900px 420px at 88% 4%, rgba(56, 189, 248, 0.12), transparent 58%),
-    #07090f;
+    radial-gradient(780px 520px at 14% 12%, rgba(45, 212, 191, 0.36), transparent 62%),
+    radial-gradient(880px 560px at 86% 14%, rgba(56, 189, 248, 0.44), transparent 60%),
+    radial-gradient(820px 580px at 74% 88%, rgba(20, 184, 166, 0.38), transparent 64%),
+    radial-gradient(640px 460px at 26% 84%, rgba(14, 116, 144, 0.45), transparent 60%),
+    linear-gradient(135deg, #0d3644 0%, #1d5d70 48%, #3c899b 100%);
+  color: var(--cxr-ink);
+}
+
+/* Ultra-Translucent Left Sidebar */
+.oceanic-sidebar {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 38, 49, 0.36) 0%,
+    rgba(7, 29, 38, 0.50) 100%
+  );
+  backdrop-filter: blur(28px) saturate(195%);
+  -webkit-backdrop-filter: blur(28px) saturate(195%);
+  border-right: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Liquid Transparent Frosted Main Workspace Container */
+.liquid-light-workspace {
+  background: linear-gradient(
+    145deg,
+    rgba(232, 246, 251, 0.44) 0%,
+    rgba(205, 232, 241, 0.32) 55%,
+    rgba(222, 242, 248, 0.40) 100%
+  );
+  backdrop-filter: blur(32px) saturate(210%) brightness(1.04);
+  -webkit-backdrop-filter: blur(32px) saturate(210%) brightness(1.04);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 28px 65px -16px rgba(7, 30, 40, 0.38),
+    inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.88),
+    inset 0 -1px 1px 0 rgba(12, 48, 62, 0.12);
+  color: var(--cxr-ink);
+}
+
+/* Liquid Transparent Bento & KPI Cards with Specular Crystal Rim */
+.glass-card,
+.obsidian-bento-card {
+  background: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.52) 0%,
+    rgba(232, 247, 252, 0.34) 52%,
+    rgba(255, 255, 255, 0.44) 100%
+  );
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 12px 30px -12px rgba(12, 48, 62, 0.16),
+    inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.94),
+    inset 0 -1px 1px 0 rgba(12, 48, 62, 0.08);
+  color: var(--cxr-ink);
+}
+
+/* iOS 26 Liquid Glass Upper Tab Bar & Secondary Capsules */
+.ios-liquid-glass-bar {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.48) 0%,
+    rgba(255, 255, 255, 0.20) 100%
+  );
+  backdrop-filter: blur(30px) saturate(220%);
+  -webkit-backdrop-filter: blur(30px) saturate(220%);
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  box-shadow:
+    0 10px 26px -8px rgba(10, 42, 54, 0.20),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+    inset 0 -1px 1px rgba(10, 42, 54, 0.12);
+}
+
+/* Active Charcoal Pill */
+.ios-liquid-glass-pill {
+  background: linear-gradient(180deg, #272f38 0%, #171c22 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow:
+    0 6px 16px -4px rgba(10, 20, 28, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.20);
+}
+
+/* Translucent Deep-Teal Liquid Glass Card (AI Snapshot) */
+.oceanic-accent-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    145deg,
+    rgba(17, 70, 86, 0.56) 0%,
+    rgba(11, 47, 60, 0.70) 100%
+  );
+  backdrop-filter: blur(26px) saturate(195%);
+  -webkit-backdrop-filter: blur(26px) saturate(195%);
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  box-shadow:
+    0 16px 36px -14px rgba(10, 40, 52, 0.36),
+    inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.36);
   color: #f8fafc;
 }
 
-.obsidian-glass-theme .bg-background {
+/* ==========================================================================
+   Liquid Transparent Glass Theme for Auth Pages (/login, /register, etc.)
+   ========================================================================== */
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) {
+  background: transparent !important;
+  color: #f8fafc !important;
+}
+
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .bg-white,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .bg-surface {
+  background: linear-gradient(
+    155deg,
+    rgba(14, 52, 66, 0.42) 0%,
+    rgba(8, 32, 42, 0.56) 55%,
+    rgba(14, 52, 66, 0.46) 100%
+  ) !important;
+  backdrop-filter: blur(32px) saturate(210%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(210%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.32) !important;
+  border-radius: 1.75rem !important;
+  box-shadow:
+    0 32px 72px -16px rgba(4, 20, 28, 0.55),
+    inset 0 1.5px 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 1px 0 rgba(255, 255, 255, 0.12) !important;
+  color: #f8fafc !important;
+}
+
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .bg-background {
   background-color: transparent !important;
 }
 
-.obsidian-glass-theme .bg-surface {
-  background: var(--obsidian-card) !important;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--obsidian-border) !important;
-  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.75), inset 0 1px 0 0 rgba(255, 255, 255, 0.07) !important;
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .bg-gray-50,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .bg-gray-100,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .bg-slate-50,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .bg-slate-100 {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  backdrop-filter: blur(12px);
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #f1f5f9 !important;
 }
 
-.obsidian-glass-theme .bg-white {
-  background-color: rgba(255, 255, 255, 0.04) !important;
-  border-color: rgba(255, 255, 255, 0.09) !important;
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) h1,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) h2,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) h3,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-textMain,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-gray-900,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-gray-800,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-slate-900 {
+  color: #ffffff !important;
 }
 
-.obsidian-glass-theme .bg-gray-50,
-.obsidian-glass-theme .bg-gray-100,
-.obsidian-glass-theme .bg-slate-50,
-.obsidian-glass-theme .bg-slate-100 {
-  background-color: rgba(255, 255, 255, 0.05) !important;
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-textMuted,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-gray-700,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-gray-600,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-gray-500,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-slate-600,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .text-slate-500 {
+  color: #e2e8f0 !important;
 }
 
-.obsidian-glass-theme .hover\:bg-gray-100:hover,
-.obsidian-glass-theme .hover\:bg-gray-200:hover {
-  background-color: rgba(255, 255, 255, 0.1) !important;
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) a {
+  color: #5eead4 !important;
 }
 
-.obsidian-glass-theme .text-textMain,
-.obsidian-glass-theme .text-gray-900,
-.obsidian-glass-theme .text-gray-800,
-.obsidian-glass-theme .text-slate-900 {
-  color: #f8fafc !important;
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) a:hover {
+  color: #99f6e4 !important;
 }
 
-.obsidian-glass-theme .text-textMuted,
-.obsidian-glass-theme .text-gray-600,
-.obsidian-glass-theme .text-gray-500,
-.obsidian-glass-theme .text-slate-600,
-.obsidian-glass-theme .text-slate-500 {
-  color: #94a3b8 !important;
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) input:not([type="checkbox"]):not([type="radio"]),
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) select {
+  background-color: rgba(255, 255, 255, 0.11) !important;
+  backdrop-filter: blur(14px) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: 0.9rem !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
 }
 
-.obsidian-glass-theme .text-gray-700 {
-  color: #cbd5e1 !important;
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) input:focus {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+  border-color: #5eead4 !important;
+  box-shadow: 0 0 0 3px rgba(94, 234, 212, 0.24) !important;
+  outline: none !important;
 }
 
-.obsidian-glass-theme .border-gray-100,
-.obsidian-glass-theme .border-gray-200,
-.obsidian-glass-theme .border-gray-300,
-.obsidian-glass-theme .border-slate-200 {
-  border-color: rgba(255, 255, 255, 0.08) !important;
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) input::placeholder {
+  color: rgba(226, 232, 240, 0.65) !important;
 }
 
-.obsidian-glass-theme input:not([type="checkbox"]):not([type="radio"]),
-.obsidian-glass-theme select,
-.obsidian-glass-theme textarea {
-  background-color: rgba(9, 13, 22, 0.85) !important;
-  color: #f8fafc !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-}
-
-.obsidian-glass-theme input::placeholder,
-.obsidian-glass-theme textarea::placeholder {
-  color: #64748b !important;
-}
-
-.obsidian-glass-theme option {
-  background-color: #0d1322;
-  color: #f8fafc;
-}
-
-.obsidian-glass-theme .text-success {
-  color: #34d399 !important;
-}
-
-.obsidian-glass-theme .text-danger {
-  color: #fb7185 !important;
-}
-
-.obsidian-glass-theme .bg-primary {
-  background-color: #2563eb !important;
-}
-
-/* Cobalt Liquid-Silk Hero Banner Surface */
-.cobalt-liquid-hero {
-  position: relative;
-  overflow: hidden;
-  background:
-    radial-gradient(120% 140% at 12% 15%, #3b82f6 0%, #1d4ed8 38%, #0f2557 78%, #091534 100%);
-  border: 1px solid rgba(147, 197, 253, 0.28);
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .bg-primary,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) button[type="submit"] {
+  background: linear-gradient(135deg, rgba(45, 212, 191, 0.88) 0%, rgba(34, 211, 238, 0.88) 100%) !important;
+  backdrop-filter: blur(14px) !important;
+  color: #051822 !important;
+  font-weight: 700 !important;
+  border: 1px solid rgba(255, 255, 255, 0.5) !important;
+  border-radius: 0.9rem !important;
   box-shadow:
-    0 28px 60px -20px rgba(29, 78, 216, 0.55),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.35);
+    0 10px 26px -6px rgba(45, 212, 191, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.65) !important;
 }
 
-.obsidian-bento-card {
-  background: rgba(14, 19, 31, 0.78);
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) button[type="button"].w-full {
+  background: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.30) !important;
+  border-radius: 0.9rem !important;
   backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) button[type="button"].w-full:hover {
+  background: rgba(255, 255, 255, 0.22) !important;
+}
+
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .border-gray-100,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .border-gray-200,
+.obsidian-glass-theme > div:not(:has(.liquid-light-workspace)) .border-gray-300 {
+  border-color: rgba(255, 255, 255, 0.20) !important;
+}
+
+/* ==========================================================================
+   Translucent Glass Compatibility Layer for Workspace Sub-Tabs & Rows
+   ========================================================================== */
+.liquid-light-workspace .bg-background {
+  background-color: transparent !important;
+}
+
+.liquid-light-workspace .bg-surface {
+  background: rgba(255, 255, 255, 0.42) !important;
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.68) !important;
   box-shadow:
-    0 20px 44px -20px rgba(0, 0, 0, 0.8),
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
+    0 10px 24px -12px rgba(12, 48, 62, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+.liquid-light-workspace .bg-white {
+  background-color: rgba(255, 255, 255, 0.44) !important;
+  backdrop-filter: blur(18px) saturate(180%);
+  border-color: rgba(255, 255, 255, 0.70) !important;
+}
+
+.liquid-light-workspace .bg-gray-50,
+.liquid-light-workspace .bg-gray-100,
+.liquid-light-workspace .bg-slate-50,
+.liquid-light-workspace .bg-slate-100 {
+  background-color: rgba(255, 255, 255, 0.34) !important;
+}
+
+.liquid-light-workspace :not(.keep-dark) .text-textMain,
+.liquid-light-workspace :not(.keep-dark) .text-gray-900,
+.liquid-light-workspace :not(.keep-dark) .text-gray-800,
+.liquid-light-workspace :not(.keep-dark) .text-slate-900 {
+  color: #0c1b26 !important;
+}
+
+.liquid-light-workspace :not(.keep-dark) .text-textMuted,
+.liquid-light-workspace :not(.keep-dark) .text-gray-600,
+.liquid-light-workspace :not(.keep-dark) .text-gray-500,
+.liquid-light-workspace :not(.keep-dark) .text-slate-600,
+.liquid-light-workspace :not(.keep-dark) .text-slate-500 {
+  color: #2d4654 !important;
+}
+
+.liquid-light-workspace input:not([type="checkbox"]):not([type="radio"]),
+.liquid-light-workspace select,
+.liquid-light-workspace textarea {
+  background-color: rgba(255, 255, 255, 0.46) !important;
+  backdrop-filter: blur(12px);
+  color: #0c1b26 !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.liquid-light-workspace input::placeholder,
+.liquid-light-workspace textarea::placeholder {
+  color: #4b6878 !important;
+}
+
+.liquid-light-workspace option {
+  background-color: #e6f4f8;
+  color: #0c1b26;
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -143,12 +318,9 @@ body,
   height: 6px;
 }
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.02);
+  background: rgba(15, 59, 74, 0.06);
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(15, 59, 74, 0.28);
   border-radius: 9999px;
-}
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.4);
 }
