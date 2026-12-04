@@ -260,9 +260,9 @@ export function TactilePress3DCard({
   const smoothGlareY = useSpring(glareY, springConfig);
   const smoothPressed = useSpring(pressed, { stiffness: 380, damping: 30 });
 
-  // Inverted axes: hovering any edge presses that edge subtly INTO the screen
+  // CSS 3D right-hand rule: +rotateX pushes top in; +rotateY pushes right in
   const rotateX = useTransform(smoothY, [-0.5, 0.5], [maxTilt, -maxTilt]);
-  const rotateY = useTransform(smoothX, [-0.5, 0.5], [maxTilt, -maxTilt]);
+  const rotateY = useTransform(smoothX, [-0.5, 0.5], [-maxTilt, maxTilt]);
   const scale = useTransform(smoothPressed, [0, 1], [1, 0.992]);
   const glareOpacity = useTransform(smoothPressed, [0, 1], [0, 1]);
   const glareBackground = useMotionTemplate`radial-gradient(380px circle at ${smoothGlareX}% ${smoothGlareY}%, rgba(255, 255, 255, 0.18), rgba(94, 234, 212, 0.06) 42%, transparent 72%)`;
