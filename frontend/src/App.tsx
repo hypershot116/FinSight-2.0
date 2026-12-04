@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { AppMotionRoot } from './components/MotionPrimitives';
+import { NetworkStatusOverlay } from './components/NetworkStatusOverlay';
 const Auth = lazy(() => import('./pages/Auth'));
 import { RegisterPage } from './pages/RegisterPage';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
@@ -22,6 +23,7 @@ const PublicRoute = ({ children }: { children: JSX.Element }) => {
 function AppRoutes() {
   return (
     <div className="obsidian-glass-theme min-h-screen">
+      <NetworkStatusOverlay />
       <Suspense
         fallback={
           <div className="min-h-screen flex items-center justify-center text-slate-400 font-medium tracking-wide">

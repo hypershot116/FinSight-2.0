@@ -1,8 +1,12 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import {
   AnimatePresence,
   MotionConfig,
   motion,
+  useMotionTemplate,
+  useMotionValue,
+  useSpring,
+  useTransform,
   type Variants,
 } from "framer-motion";
 import { ArrowUpRight, ArrowDownRight, type LucideIcon } from "lucide-react";
@@ -230,5 +234,80 @@ export function QuickPopover({
         </motion.div>
       ) : null}
     </AnimatePresence>
+  );
+}
+
+
+export function TactilePress3DCard({
+  children,
+  className = "",
+  maxTilt = 4.2,
+}: {
+  children: ReactNode;
+  className?: string;
+  maxTilt?: number;
+}) {
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  const glareX = useMotionValue(50);
+  const glareY = useMotionValue(50);
+  const pressed = useMotionValue(0);
+
+  const springConfig = { stiffness: 320, damping: 28, mass: 0.5 };
+  const smoothX = useSpring(mouseX, springConfig);
+  const smoothY = useSpring(mouseY, springConfig);
+  const smoothGlareX = useSpring(glareX, springConfig);
+  const smoothGlareY = useSpring(glareY, springConfig);
+  const smoothPressed = useSpring(pressed, { stiffness: 380, damping: 30 });
+
+  // Inverted axes: hovering any edge presses that edge subtly INTO the screen
+  const rotateX = useTransform(smoothY, [-0.5, 0.5], [maxTilt, -maxTilt]);
+  const rotateY = useTransform(smoothX, [-0.5, 0.5], [maxTilt, -maxTilt]);
+  const scale = useTransform(smoothPressed, [0, 1], [1, 0.992]);
+  const glareOpacity = useTransform(smoothPressed, [0, 1], [0, 1]);
+  const glareBackground = useMotionTemplate`radial-gradient(380px circle at ${smoothGlareX}% ${smoothGlareY}%, rgba(255, 255, 255, 0.18), rgba(94, 234, 212, 0.06) 42%, transparent 72%)`;
+
+  const handleMouseMove = (e: MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    mouseX.set(Math.max(-0.5, Math.min(0.5, nx)));
+    mouseY.set(Math.max(-0.5, Math.min(0.5, ny)));
+    glareX.set((nx + 0.5) * 100);
+    glareY.set((ny + 0.5) * 100);
+    pressed.set(1);
+  };
+
+  const handleMouseLeave = () => {
+    mouseX.set(0);
+    mouseY.set(0);
+    pressed.set(0);
+  };
+
+  return (
+    <div style={{ perspective: 1100 }} className={className}>
+      <motion.div
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        style={{
+          rotateX,
+          rotateY,
+          scale,
+          transformStyle: "preserve-3d",
+        }}
+        className="relative rounded-[1.75rem] will-change-transform"
+      >
+        {children}
+        <motion.div
+          aria-hidden="true"
+          style={{
+            opacity: glareOpacity,
+            background: glareBackground,
+          }}
+          className="pointer-events-none absolute inset-0 rounded-[1.75rem]"
+        />
+      </motion.div>
+    </div>
   );
 }
