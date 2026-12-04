@@ -47,6 +47,17 @@ body,
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.12);
 }
 
+/* Solid Deep Oceanic Surface for Full-Screen Mobile Drawer */
+.oceanic-sidebar-mobile-open {
+  background: linear-gradient(
+    180deg,
+    rgba(9, 34, 44, 0.96) 0%,
+    rgba(6, 24, 32, 0.98) 100%
+  ) !important;
+  backdrop-filter: blur(32px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(32px) saturate(180%) !important;
+}
+
 /* Liquid Transparent Frosted Main Workspace Container */
 .liquid-light-workspace {
   background: linear-gradient(

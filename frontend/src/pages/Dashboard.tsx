@@ -521,7 +521,9 @@ export default function Dashboard() {
       {/* Deep Oceanic-Teal Left Sidebar */}
       <aside
         className={`${
-          mobileNavOpen ? 'fixed inset-0 z-40 flex' : 'hidden lg:flex'
+          mobileNavOpen
+            ? 'fixed inset-0 z-50 flex oceanic-sidebar-mobile-open overflow-y-auto'
+            : 'hidden lg:flex'
         } lg:w-60 lg:shrink-0 lg:sticky lg:top-0 lg:h-screen flex-col justify-between oceanic-sidebar p-4 text-white`}
       >
         <div>

@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { WifiOff, Wifi, Loader2, RefreshCw, ServerCrash } from 'lucide-react';
 import { api, subscribeNetworkState, type ConnectionIssue } from '../api';
 
+const AUTH_PATHS = ['/login', '/register', '/forgot-password', '/reset-password'];
+
 export function NetworkStatusOverlay() {
+  const { pathname } = useLocation();
+  const isAuthScreen = AUTH_PATHS.some((p) => pathname.startsWith(p));
+
   const [issue, setIssue] = useState<ConnectionIssue>(null);
   const [backOnline, setBackOnline] = useState(false);
   const [activeCount, setActiveCount] = useState(0);
@@ -14,8 +20,10 @@ export function NetworkStatusOverlay() {
   useEffect(() => {
     return subscribeNetworkState(({ activeCount: count, issue: nextIssue }) => {
       setActiveCount(count);
+      setNetworkIssue(nextIssue);
+    });
+    function setNetworkIssue(nextIssue: ConnectionIssue) {
       setIssue(nextIssue);
-
       if (nextIssue !== null) {
         hadIssueRef.current = true;
         setBackOnline(false);
@@ -23,7 +31,7 @@ export function NetworkStatusOverlay() {
         hadIssueRef.current = false;
         setBackOnline(true);
       }
-    });
+    }
   }, []);
 
   useEffect(() => {
@@ -41,14 +49,15 @@ export function NetworkStatusOverlay() {
     return () => window.clearTimeout(timer);
   }, [backOnline]);
 
+  // Only show the blocking loading modal on unauthenticated auth pages (e.g., Demo / Login cold start)
   useEffect(() => {
-    if (activeCount <= 0 || issue !== null) {
+    if (!isAuthScreen || activeCount <= 0 || issue !== null) {
       setShowSlowModal(false);
       return;
     }
     const timer = window.setTimeout(() => setShowSlowModal(true), 650);
     return () => window.clearTimeout(timer);
-  }, [activeCount, issue]);
+  }, [isAuthScreen, activeCount, issue]);
 
   const handleRetryConnection = async () => {
     setRetrying(true);
@@ -145,7 +154,7 @@ export function NetworkStatusOverlay() {
       </AnimatePresence>
 
       <AnimatePresence>
-        {showSlowModal && issue === null && (
+        {showSlowModal && isAuthScreen && issue === null && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
