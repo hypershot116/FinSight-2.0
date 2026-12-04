@@ -5,9 +5,53 @@ export const api = axios.create({
   timeout: 30000,
 });
 
-// Attach JWT token to outgoing requests
+export type ConnectionIssue = 'offline' | 'server_unreachable' | null;
+
+const isBrowserOffline = () =>
+  typeof navigator !== 'undefined' && navigator.onLine === false;
+
+let activeRequests = 0;
+let connectionIssue: ConnectionIssue = isBrowserOffline() ? 'offline' : null;
+
+type NetworkListener = (state: { activeCount: number; issue: ConnectionIssue }) => void;
+const listeners = new Set<NetworkListener>();
+
+const notify = () => {
+  listeners.forEach((fn) => fn({ activeCount: activeRequests, issue: connectionIssue }));
+};
+
+export const subscribeNetworkState = (fn: NetworkListener) => {
+  listeners.add(fn);
+  fn({ activeCount: activeRequests, issue: connectionIssue });
+  return () => {
+    listeners.delete(fn);
+  };
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('offline', () => {
+    connectionIssue = 'offline';
+    notify();
+  });
+  window.addEventListener('online', () => {
+    connectionIssue = null;
+    notify();
+  });
+}
+
 api.interceptors.request.use(
   (config) => {
+    if (isBrowserOffline()) {
+      connectionIssue = 'offline';
+      notify();
+      return Promise.reject(new axios.Cancel('Browser is offline'));
+    }
+
+    const isSilentPing = config.url?.includes('/status');
+    if (!isSilentPing) {
+      activeRequests += 1;
+      notify();
+    }
     const token = localStorage.getItem('token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -17,10 +61,37 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Log users out on expired tokens, wiping sensitive client-side state
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const isSilentPing = response.config?.url?.includes('/status');
+    if (!isSilentPing) {
+      activeRequests = Math.max(0, activeRequests - 1);
+    }
+    if (isBrowserOffline()) {
+      connectionIssue = 'offline';
+    } else if (connectionIssue !== null) {
+      connectionIssue = null;
+    }
+    notify();
+    return response;
+  },
   (error) => {
+    if (axios.isCancel(error)) {
+      return Promise.reject(error);
+    }
+
+    const isSilentPing = error.config?.url?.includes('/status');
+    if (!isSilentPing) {
+      activeRequests = Math.max(0, activeRequests - 1);
+    }
+
+    if (isBrowserOffline()) {
+      connectionIssue = 'offline';
+    } else if (!error.response && !isSilentPing) {
+      connectionIssue = 'server_unreachable';
+    }
+    notify();
+
     const requestUrl = error.config?.url || '';
     const isLoginRequest = requestUrl.includes('/login');
 
